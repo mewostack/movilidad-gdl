@@ -48,7 +48,7 @@ func test_terminal_station_neighbours() -> void:
 	main.select_station("L1-20")
 	var panel: StationInfoPanel = main.hud.info_panel
 	assert_eq(panel.station_name_label.text, "Periférico Sur")
-	assert_eq(panel.previous_button.text, "Santuario de los Mártires")
+	assert_eq(panel.previous_button.text, "Santuario Mártires de Cristo Rey")
 	assert_true(panel.next_button.disabled, "sin estación siguiente")
 	assert_true(panel.order_label.text.contains("Terminal"))
 

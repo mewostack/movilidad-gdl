@@ -6,7 +6,7 @@ const EXPECTED_ORDER := [
 	"Auditorio", "Periférico Norte", "Dermatológico", "Atemajac", "División del Norte",
 	"Ávila Camacho", "Mezquitán", "Refugio", "Juárez", "Mexicaltzingo", "Washington",
 	"Santa Filomena", "Unidad Deportiva", "Urdaneta", "18 de Marzo", "Isla Raza",
-	"Patria", "España", "Santuario de los Mártires", "Periférico Sur",
+	"Patria", "España", "Santuario Mártires de Cristo Rey", "Periférico Sur",
 ]
 
 var line: TransitLine

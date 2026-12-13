@@ -7,7 +7,7 @@
     "system_name": "Mi Tren (Tren Ligero)",
     "operator": "SITEUR",
     "mode": "tren_ligero",
-    "color": "#3FB950",
+    "color": "#E1251B",
     "route_length_m": 15950
   },
   "stations": [
@@ -391,7 +391,7 @@
     },
     {
       "id": "L1-19",
-      "name": "Santuario de los Mártires",
+      "name": "Santuario Mártires de Cristo Rey",
       "order": 19,
       "lat": 20.613819,
       "lon": -103.395611,

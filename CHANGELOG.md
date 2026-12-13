@@ -25,8 +25,8 @@ Primer prototipo jugable: mapa de la ZMG y Línea 1 de Mi Tren.
 - 69 pruebas automatizadas en Godot (unitarias e integración) y 5 en Python.
 
 ### Limitaciones conocidas
-- **Color de la Línea 1**: elección de diseño; los datos fuente no incluyen
-  el color oficial de SITEUR.
+- **Color de la Línea 1**: rojo, como en SITEUR; el tono exacto (`#E1251B`)
+  es aproximado, porque los datos fuente no incluyen el código de color.
 - **Tipo de estación**: 11 estaciones tienen la etiqueta explícita de OSM; las
   9 restantes (Santa Filomena → Periférico Sur) se clasifican por el nivel de
   la vía en OSM. Periférico Sur aparece como «deprimida» únicamente porque la

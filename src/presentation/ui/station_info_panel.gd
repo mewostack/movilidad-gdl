@@ -223,6 +223,7 @@ func _labeled(caption: Label, control: Control) -> Control:
 
 func _set_neighbour_button(button: Button, station: Station, empty_text: String) -> void:
 	button.text = station.name if station else empty_text
+	button.tooltip_text = station.name if station else ""
 	button.disabled = station == null
 	button.set_meta("station_id", station.id if station else "")
 

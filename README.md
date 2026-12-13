@@ -134,6 +134,6 @@ y se obtuvieron a través de **Overture Maps Foundation** (release
 2026-11-18.0). La atribución se muestra en pantalla de forma permanente.
 Los archivos de `data/` son una base de datos derivada y se rigen por la ODbL.
 
-El color de la Línea 1 en el juego es una elección de diseño, no el color
-oficial de SITEUR. Este es un proyecto no oficial, sin relación con SITEUR
+La Línea 1 se representa en rojo, su color de identificación en SITEUR
+(el tono exacto del juego, `#E1251B`, es aproximado). Este es un proyecto no oficial, sin relación con SITEUR
 ni con el Gobierno de Jalisco.

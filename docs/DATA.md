@@ -17,9 +17,8 @@ Atribución: «© OpenStreetMap contributors · Overture Maps Foundation».
 
 El **orden oficial** de las estaciones y sus nombres de juego están en
 `tools/data_pipeline/linea_1_config.json`, junto con el nombre que tiene cada
-una en OSM. Única diferencia de nombre: la estación «Santuario de los
-Mártires» figura en OSM con su nombre oficial actual, «Santuario Mártires de
-Cristo Rey» (antes «Tesoro»); se guarda en `source.osm_name`.
+una en OSM. Todos los nombres coinciden con OSM; la estación 19 usa su
+nombre oficial, «Santuario Mártires de Cristo Rey» (antes «Tesoro»).
 
 ## Metodología
 
@@ -69,7 +68,7 @@ decimales (≈1 m); municipios a ≈30 m; estaciones y trazado sin simplificar
     "id": "L1", "name": "Línea 1",
     "system_id": "mi_tren", "system_name": "Mi Tren (Tren Ligero)",
     "operator": "SITEUR", "mode": "tren_ligero",
-    "color": "#3FB950",          // color de juego (no oficial)
+    "color": "#E1251B",          // rojo de la Línea 1 (SITEUR)
     "route_length_m": 15950
   },
   "stations": [ {

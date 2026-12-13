@@ -6,7 +6,7 @@
     "system_id": "mi_tren",
     "system_name": "Mi Tren (Tren Ligero)",
     "operator": "SITEUR",
-    "color": "#3FB950",
+    "color": "#E1251B",
     "osm_route_name": "Línea 1 del Tren Eléctrico Urbano"
   },
   "stations": [
@@ -28,7 +28,7 @@
     {"id": "L1-16", "name": "Isla Raza", "osm_name": "Isla Raza"},
     {"id": "L1-17", "name": "Patria", "osm_name": "Patria"},
     {"id": "L1-18", "name": "España", "osm_name": "España"},
-    {"id": "L1-19", "name": "Santuario de los Mártires", "osm_name": "Santuario Mártires de Cristo Rey"},
+    {"id": "L1-19", "name": "Santuario Mártires de Cristo Rey", "osm_name": "Santuario Mártires de Cristo Rey"},
     {"id": "L1-20", "name": "Periférico Sur", "osm_name": "Periférico Sur"}
   ],
   "municipalities": [
