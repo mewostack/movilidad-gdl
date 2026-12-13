@@ -1,5 +1,10 @@
 # Datos — fuentes, metodología y modelo
 
+> Este documento cubre los datos **geográficos y de infraestructura**
+> (OpenStreetMap). Los parámetros de **operación** (horarios, frecuencias,
+> velocidades, flota y vagones) se documentan en
+> [OPERATIONS.md](OPERATIONS.md).
+
 ## Fuentes
 
 | Dato | Fuente | Identificación |
@@ -67,8 +72,8 @@ decimales (≈1 m); municipios a ≈30 m; estaciones y trazado sin simplificar
   "line": {
     "id": "L1", "name": "Línea 1",
     "system_id": "mi_tren", "system_name": "Mi Tren (Tren Ligero)",
-    "operator": "SITEUR", "mode": "tren_ligero",
-    "color": "#E1251B",          // rojo de la Línea 1 (SITEUR)
+    "mode": "tren_ligero",
+    "color": "#E1251B",          // rojo de la Línea 1
     "route_length_m": 15950
   },
   "stations": [ {
@@ -103,6 +108,13 @@ Reglas que aplica el validador (`TransportDataValidator`):
   lat 20.30…21.05).
 - Tramos del trazado continuos (fin de uno = inicio del siguiente).
 - Cada estación a ≤ 100 m del trazado.
+
+### Operación (`data/operations/linea_1_operacion.json`)
+
+Parámetros de servicio de la Línea 1 (horario, intervalo, composición de la
+flota por vagones, velocidades y tiempos). Lo valida
+`OperationsConfig.validate_document`. El esquema completo está en
+[OPERATIONS.md](OPERATIONS.md).
 
 ### Capas cartográficas (`data/map/*.geojson`)
 

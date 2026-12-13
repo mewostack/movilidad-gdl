@@ -8,6 +8,7 @@ extends PanelContainer
 signal station_requested(station_id: String)
 signal center_requested(station_id: String)
 signal overview_requested
+signal center_train_requested(train_id: String)
 
 const WIDTH := 340.0
 
@@ -25,6 +26,7 @@ var order_label: Label
 var fields: Dictionary = {}  # clave -> Label con el valor
 var previous_button: Button
 var next_button: Button
+var train_view: TrainInfoView
 
 
 func _init() -> void:
@@ -43,6 +45,10 @@ func setup(network: TransportNetwork) -> void:
 	_network = network
 	_build_overview()
 	_build_detail()
+	train_view = TrainInfoView.new()
+	train_view.back_requested.connect(func() -> void: overview_requested.emit())
+	train_view.follow_requested.connect(func(id: String) -> void: center_train_requested.emit(id))
+	_content.add_child(train_view)
 	show_overview()
 
 
@@ -54,6 +60,7 @@ func show_overview() -> void:
 	_current_station_id = ""
 	overview_view.visible = true
 	detail_view.visible = false
+	train_view.visible = false
 	_update_row_selection()
 
 
@@ -69,7 +76,6 @@ func show_station(station: Station) -> void:
 	order_label.text = "Estación %d de %d%s" % [station.order, line.station_count(), "  ·  Terminal" if station.is_terminal() else ""]
 	fields["line"].text = line.name
 	fields["system"].text = line.system_name
-	fields["operator"].text = line.operator
 	fields["mode"].text = TransportVocabulary.mode_label(line.mode)
 	fields["type"].text = station.type_label()
 	fields["lat"].text = _format_coordinate(station.lat, "N", "S")
@@ -80,7 +86,22 @@ func show_station(station: Station) -> void:
 	_set_neighbour_button(next_button, next, "— (terminal)")
 	overview_view.visible = false
 	detail_view.visible = true
+	train_view.visible = false
 	_update_row_selection()
+
+
+## Muestra (o actualiza) la ficha de un tren. `info` = TrainInfoView.describe().
+func show_train(info: Dictionary) -> void:
+	_current_station_id = ""
+	train_view.show_train(info)
+	overview_view.visible = false
+	detail_view.visible = false
+	train_view.visible = true
+	_update_row_selection()
+
+
+func is_showing_train() -> bool:
+	return train_view.visible
 
 
 # -------------------------------------------------------------------------
@@ -97,7 +118,7 @@ func _build_overview() -> void:
 		var title := UiTheme.label("%s ↔ %s" % [line.first_station().name, line.last_station().name], UiTheme.HEADING)
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		overview_view.add_child(title)
-		overview_view.add_child(UiTheme.label("%d estaciones · %.1f km · %s" % [line.station_count(), line.route_length_m / 1000.0, line.operator], UiTheme.MUTED))
+		overview_view.add_child(UiTheme.label("%d estaciones · %.1f km" % [line.station_count(), line.route_length_m / 1000.0], UiTheme.MUTED))
 	var hint := UiTheme.label("Selecciona una estación en el mapa o en la lista para ver su información.", UiTheme.CAPTION)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	overview_view.add_child(hint)
@@ -157,7 +178,7 @@ func _build_detail() -> void:
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 6)
 	detail_view.add_child(grid)
-	for entry in [["line", "Línea"], ["system", "Sistema"], ["operator", "Operador"], ["mode", "Modo"], ["type", "Tipo"], ["lat", "Latitud"], ["lon", "Longitud"]]:
+	for entry in [["line", "Línea"], ["system", "Sistema"], ["mode", "Modo"], ["type", "Tipo"], ["lat", "Latitud"], ["lon", "Longitud"]]:
 		grid.add_child(UiTheme.label(entry[1], UiTheme.MUTED))
 		var value := UiTheme.label("")
 		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL

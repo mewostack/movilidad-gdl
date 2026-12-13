@@ -1,7 +1,7 @@
 extends TestCase
 ## Datos reales de la Línea 1: estaciones, orden, geografía y trazado.
 
-## Orden oficial (SITEUR) de la Línea 1, según la especificación del proyecto.
+## Orden de estaciones de la Línea 1, según la especificación del proyecto.
 const EXPECTED_ORDER := [
 	"Auditorio", "Periférico Norte", "Dermatológico", "Atemajac", "División del Norte",
 	"Ávila Camacho", "Mezquitán", "Refugio", "Juárez", "Mexicaltzingo", "Washington",
@@ -22,7 +22,6 @@ func before_each() -> void:
 func test_line_exists_with_metadata() -> void:
 	assert_not_null(line)
 	assert_eq(line.name, "Línea 1")
-	assert_eq(line.operator, "SITEUR")
 	assert_eq(line.mode, "tren_ligero")
 
 

@@ -1,11 +1,10 @@
 {
-  "_comment": "Orden oficial de estaciones de la Línea 1 (SITEUR) y su correspondencia con los nombres en OpenStreetMap. El pipeline falla si alguna estación no se encuentra en OSM.",
+  "_comment": "Orden de estaciones de la Línea 1 y su correspondencia con los nombres en OpenStreetMap. El pipeline falla si alguna estación no se encuentra en OSM.",
   "line": {
     "id": "L1",
     "name": "Línea 1",
     "system_id": "mi_tren",
     "system_name": "Mi Tren (Tren Ligero)",
-    "operator": "SITEUR",
     "color": "#E1251B",
     "osm_route_name": "Línea 1 del Tren Eléctrico Urbano"
   },

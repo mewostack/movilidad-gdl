@@ -6,6 +6,7 @@ extends Node2D
 ## No conoce la UI: comunica la interacción mediante señales.
 
 signal station_clicked(station_id: String)
+signal train_clicked(train_id: String)
 signal empty_area_clicked
 signal pointer_moved(lon_lat: Vector2)
 signal view_changed(zoom_level: float)
@@ -21,6 +22,7 @@ const PAN_MARGIN_M := 5000.0
 @onready var base_layer: BaseMapLayer = $BaseMapLayer
 @onready var line_layer: TransitLineLayer = $TransitLineLayer
 @onready var station_layer: StationLayer = $StationLayer
+@onready var train_layer: TrainLayer = $TrainLayer
 @onready var camera: MapCamera = $MapCamera
 
 var projection: GeoProjection
@@ -76,6 +78,39 @@ func focus_station(station_id: String, animate: bool = true) -> void:
 
 func set_selected_station(station_id: String) -> void:
 	station_layer.set_selected(station_id)
+
+
+func setup_trains(track: LineTrack, car_length_m: float) -> void:
+	train_layer.setup(track, car_length_m)
+
+
+func update_trains(units: Array[TrainUnit], alpha: float) -> void:
+	train_layer.update_from(units, alpha)
+
+
+func set_selected_train(train_id: String) -> void:
+	train_layer.set_selected(train_id)
+
+
+func focus_train(train_id: String, animate: bool = true) -> void:
+	var pos: Variant = train_layer.get_train_position(train_id)
+	if pos != null:
+		center_on(pos, maxf(camera.zoom_level(), FOCUS_MIN_ZOOM), animate)
+
+
+## Elemento seleccionable más cercano a un punto: {"kind": "station"|"train"|"", "id"}.
+func pick_at(world: Vector2) -> Dictionary:
+	var station_id := station_layer.station_at(world)
+	var train_id := train_layer.train_at(world)
+	if station_id.is_empty() and train_id.is_empty():
+		return {"kind": "", "id": ""}
+	if train_id.is_empty():
+		return {"kind": "station", "id": station_id}
+	if station_id.is_empty():
+		return {"kind": "train", "id": train_id}
+	var ds := world.distance_to(station_layer.get_station_position(station_id))
+	var dt := world.distance_to(train_layer.get_train_position(train_id))
+	return {"kind": "station", "id": station_id} if ds <= dt else {"kind": "train", "id": train_id}
 
 
 ## Zoom mediante botones: hacia el centro del área visible.
@@ -140,9 +175,10 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 		elif _dragging:
 			camera.pan_by_screen_delta(event.relative)
 	var world := camera.screen_to_world(event.position)
-	var hovered := "" if _dragging else station_layer.station_at(world)
-	station_layer.set_hovered(hovered)
-	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if not hovered.is_empty() else (Input.CURSOR_DRAG if _dragging else Input.CURSOR_ARROW))
+	var hovered := {"kind": "", "id": ""} if _dragging else pick_at(world)
+	station_layer.set_hovered(hovered["id"] if hovered["kind"] == "station" else "")
+	train_layer.set_hovered(hovered["id"] if hovered["kind"] == "train" else "")
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if not hovered["kind"].is_empty() else (Input.CURSOR_DRAG if _dragging else Input.CURSOR_ARROW))
 	if projection:
 		pointer_moved.emit(projection.unproject(world))
 
@@ -171,11 +207,14 @@ func _handle_key(event: InputEventKey) -> void:
 
 
 func _click_at(screen_point: Vector2) -> void:
-	var station_id := station_layer.station_at(camera.screen_to_world(screen_point))
-	if station_id.is_empty():
-		empty_area_clicked.emit()
-	else:
-		station_clicked.emit(station_id)
+	var hit := pick_at(camera.screen_to_world(screen_point))
+	match hit["kind"]:
+		"station":
+			station_clicked.emit(hit["id"])
+		"train":
+			train_clicked.emit(hit["id"])
+		_:
+			empty_area_clicked.emit()
 
 
 func _on_camera_view_changed() -> void:
@@ -183,6 +222,7 @@ func _on_camera_view_changed() -> void:
 	base_layer.set_zoom(z)
 	line_layer.set_zoom(z)
 	station_layer.set_zoom(z)
+	train_layer.set_zoom(z)
 	view_changed.emit(z)
 
 

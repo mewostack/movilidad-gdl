@@ -478,7 +478,6 @@ def build_line_1(config: dict, transit: list, rail: list) -> dict:
             "name": line_cfg["name"],
             "system_id": line_cfg["system_id"],
             "system_name": line_cfg["system_name"],
-            "operator": line_cfg["operator"],
             "mode": "tren_ligero",
             "color": line_cfg["color"],
             "route_length_m": round(length_m),

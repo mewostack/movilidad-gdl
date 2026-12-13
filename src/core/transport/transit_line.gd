@@ -6,7 +6,6 @@ var id: String
 var name: String
 var system_id: String
 var system_name: String
-var operator: String
 var mode: String
 var color: Color
 var route_length_m: float
@@ -25,7 +24,6 @@ static func from_document(doc: Dictionary) -> TransitLine:
 	line.name = meta["name"]
 	line.system_id = meta["system_id"]
 	line.system_name = meta["system_name"]
-	line.operator = meta["operator"]
 	line.mode = meta["mode"]
 	line.color = Color.html(meta["color"])
 	line.route_length_m = float(meta.get("route_length_m", 0.0))

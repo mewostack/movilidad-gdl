@@ -5,13 +5,19 @@ extends TestCase
 var main: Node
 
 
+const OVERRIDE_PATH := "user://test_escena/override.json"
+
+
 func before_each() -> void:
+	OperationsRepository.clear_overrides(OVERRIDE_PATH)
 	main = load("res://scenes/main.tscn").instantiate()
+	main.operations_override_path = OVERRIDE_PATH
 	tree.root.add_child(main)
 
 
 func after_each() -> void:
 	main.queue_free()
+	OperationsRepository.clear_overrides(OVERRIDE_PATH)
 
 
 func _frames(n: int = 3) -> void:
@@ -35,7 +41,6 @@ func test_select_station_shows_correct_data() -> void:
 	assert_eq(panel.station_name_label.text, "Juárez")
 	assert_eq(panel.order_label.text, "Estación 9 de 20")
 	assert_eq(panel.fields["line"].text, "Línea 1")
-	assert_eq(panel.fields["operator"].text, "SITEUR")
 	assert_eq(panel.fields["type"].text, "Subterránea")
 	assert_eq(panel.fields["lat"].text, "20.675030° N")
 	assert_eq(panel.fields["lon"].text, "103.354720° O")
@@ -69,7 +74,7 @@ func test_every_station_is_selectable_by_click() -> void:
 func test_click_on_empty_map_clears_selection() -> void:
 	await _frames()
 	main.select_station("L1-05")
-	_click(Vector2(300, 300))  # zona sin estaciones en la vista inicial
+	_click(Vector2(900, 250))  # zona sin estaciones ni paneles en la vista inicial
 	await _frames(1)
 	assert_eq(main.selected_station_id, "")
 	assert_true(main.hud.info_panel.overview_view.visible)

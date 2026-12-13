@@ -9,6 +9,11 @@ const TRANSPORT_INDEX_PATH := "res://data/transport/network.json"
 const MUNICIPALITIES_PATH := "res://data/map/municipalities.geojson"
 const ROADS_PATH := "res://data/map/roads.geojson"
 const RAILWAYS_PATH := "res://data/map/railways.geojson"
+## Parámetros operativos predeterminados (versionados) y ajustes del jugador.
+const OPERATIONS_PATH := "res://data/operations/linea_1_operacion.json"
+const OPERATIONS_OVERRIDE_PATH := "user://operacion_linea_1.json"
+## Línea simulada en esta versión.
+const SIMULATED_LINE_ID := "L1"
 
 ## Origen de la proyección del mapa (centro histórico de Guadalajara).
 const PROJECTION_ORIGIN_LON := -103.3475

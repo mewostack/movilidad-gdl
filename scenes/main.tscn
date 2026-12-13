@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3 uid="uid://bmovgdlmain01"]
+[gd_scene load_steps=10 format=3 uid="uid://bmovgdlmain01"]
 
 [ext_resource type="Script" path="res://src/app/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://src/presentation/map/map_view.gd" id="2_mapview"]
@@ -7,6 +7,8 @@
 [ext_resource type="Script" path="res://src/presentation/map/station_layer.gd" id="5_stations"]
 [ext_resource type="Script" path="res://src/presentation/map/map_camera.gd" id="6_camera"]
 [ext_resource type="Script" path="res://src/presentation/ui/hud.gd" id="7_hud"]
+[ext_resource type="Script" path="res://src/presentation/map/train_layer.gd" id="8_trains"]
+[ext_resource type="Script" path="res://src/app/simulation_runner.gd" id="9_runner"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -23,8 +25,14 @@ script = ExtResource("4_lines")
 [node name="StationLayer" type="Node2D" parent="MapView"]
 script = ExtResource("5_stations")
 
+[node name="TrainLayer" type="Node2D" parent="MapView"]
+script = ExtResource("8_trains")
+
 [node name="MapCamera" type="Camera2D" parent="MapView"]
 script = ExtResource("6_camera")
 
 [node name="Hud" type="CanvasLayer" parent="."]
 script = ExtResource("7_hud")
+
+[node name="SimulationRunner" type="Node" parent="."]
+script = ExtResource("9_runner")

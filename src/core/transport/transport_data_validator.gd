@@ -62,7 +62,7 @@ static func _validate_line_metadata(doc: Dictionary, errors: PackedStringArray) 
 		return ""
 	var meta: Dictionary = doc["line"]
 	var ctx := "line"
-	for key in ["id", "name", "system_id", "system_name", "operator"]:
+	for key in ["id", "name", "system_id", "system_name"]:
 		ValidationHelpers.require_string(meta, key, ctx, errors)
 	ValidationHelpers.require_enum(meta, "mode", TransportVocabulary.MODES.keys(), ctx, errors)
 	if ValidationHelpers.require_string(meta, "color", ctx, errors) and not Color.html_is_valid(meta["color"]):

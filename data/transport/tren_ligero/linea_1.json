@@ -5,7 +5,6 @@
     "name": "Línea 1",
     "system_id": "mi_tren",
     "system_name": "Mi Tren (Tren Ligero)",
-    "operator": "SITEUR",
     "mode": "tren_ligero",
     "color": "#E1251B",
     "route_length_m": 15950

@@ -1,0 +1,26 @@
+{
+  "schema_version": 2,
+  "line_id": "L1",
+  "description": "Parámetros de operación predeterminados de la Línea 1. El jugador puede modificarlos desde «Configurar servicio». Ver docs/OPERATIONS.md.",
+  "clock": {
+    "start_date": "2027-01-04",
+    "day_start_time": "04:55:00"
+  },
+  "parameters": {
+    "service_start": "05:00",
+    "service_end": "23:00",
+    "headway_s": 360,
+    "fleet_composition": [
+      { "cars": 2, "trains": 10 },
+      { "cars": 3, "trains": 6 }
+    ],
+    "max_cars_per_train": 3,
+    "car_length_m": 30,
+    "max_speed_kmh": 70,
+    "operating_speed_kmh": 45,
+    "acceleration_mps2": 0.9,
+    "deceleration_mps2": 0.9,
+    "dwell_time_s": 25,
+    "terminal_layover_s": 240
+  }
+}
