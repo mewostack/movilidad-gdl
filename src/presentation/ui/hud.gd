@@ -10,6 +10,14 @@ signal zoom_in_requested
 signal zoom_out_requested
 signal home_requested
 signal layout_changed
+signal center_train_requested(train_id: String)
+signal play_requested
+signal pause_requested
+signal restart_requested
+signal speed_requested(multiplier: int)
+signal configure_requested
+signal config_apply_requested(values: Dictionary)
+signal config_restore_requested
 
 const MARGIN := 12.0
 
@@ -20,6 +28,9 @@ var legend: LegendPanel
 var map_controls: MapControls
 var scale_bar: ScaleBar
 var error_overlay: ErrorOverlay
+var operations_panel: OperationsPanel
+var config_dialog: ServiceConfigDialog
+var time_controls: TimeControls
 var _coords_label: Label
 var _attribution: Label
 
@@ -35,12 +46,23 @@ func _ready() -> void:
 	top_bar = TopBar.new()
 	_anchor(top_bar, 0, 0, 1, 0, 0, 0, 0, TopBar.HEIGHT)
 	root.add_child(top_bar)
+	time_controls = top_bar.time_controls
+	time_controls.play_pressed.connect(func() -> void: play_requested.emit())
+	time_controls.pause_pressed.connect(func() -> void: pause_requested.emit())
+	time_controls.restart_pressed.connect(func() -> void: restart_requested.emit())
+	time_controls.speed_selected.connect(func(m: int) -> void: speed_requested.emit(m))
+
+	operations_panel = OperationsPanel.new()
+	_anchor(operations_panel, 0, 0, 0, 0, MARGIN, TopBar.HEIGHT + MARGIN, MARGIN + OperationsPanel.WIDTH, TopBar.HEIGHT + MARGIN)
+	operations_panel.configure_requested.connect(func() -> void: configure_requested.emit())
+	root.add_child(operations_panel)
 
 	info_panel = StationInfoPanel.new()
 	_anchor(info_panel, 1, 0, 1, 1, -(StationInfoPanel.WIDTH + MARGIN), TopBar.HEIGHT + MARGIN, -MARGIN, -MARGIN)
 	info_panel.station_requested.connect(func(id: String) -> void: station_requested.emit(id))
 	info_panel.center_requested.connect(func(id: String) -> void: center_station_requested.emit(id))
 	info_panel.overview_requested.connect(func() -> void: overview_requested.emit())
+	info_panel.center_train_requested.connect(func(id: String) -> void: center_train_requested.emit(id))
 	root.add_child(info_panel)
 
 	var right_of_map := -(StationInfoPanel.WIDTH + 2.0 * MARGIN)
@@ -63,6 +85,11 @@ func _ready() -> void:
 	legend.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_anchor(legend, 0, 1, 0, 1, MARGIN, -60, MARGIN + 250, -60)
 	root.add_child(legend)
+
+	config_dialog = ServiceConfigDialog.new()
+	config_dialog.apply_requested.connect(func(v: Dictionary) -> void: config_apply_requested.emit(v))
+	config_dialog.restore_defaults_requested.connect(func() -> void: config_restore_requested.emit())
+	root.add_child(config_dialog)
 
 	error_overlay = ErrorOverlay.new()
 	error_overlay.set_anchors_preset(Control.PRESET_CENTER)
@@ -92,6 +119,23 @@ func show_overview() -> void:
 	info_panel.show_overview()
 
 
+func show_train(info: Dictionary) -> void:
+	info_panel.show_train(info)
+
+
+func show_simulation(sim: RailSimulation, line_name: String) -> void:
+	time_controls.show_clock(sim.clock)
+	operations_panel.show_simulation(sim, line_name)
+
+
+func show_clock(clock: SimulationClock) -> void:
+	time_controls.show_clock(clock)
+
+
+func open_config_dialog(track: LineTrack, config: OperationsConfig) -> void:
+	config_dialog.open(track, config)
+
+
 func set_pointer_lon_lat(lon_lat: Vector2) -> void:
 	_coords_label.text = "%.5f° %s, %.5f° %s" % [absf(lon_lat.y), "N" if lon_lat.y >= 0 else "S", absf(lon_lat.x), "E" if lon_lat.x >= 0 else "O"]
 
@@ -108,7 +152,7 @@ func _build_footer() -> Control:
 	var footer := PanelContainer.new()
 	footer.name = "Footer"
 	footer.add_theme_stylebox_override("panel", UiTheme.box(UiTheme.PANEL_BG, 8, UiTheme.PANEL_BORDER, 10, 4))
-	_anchor(footer, 0, 1, 0, 1, MARGIN, -44, MARGIN + 520, -MARGIN)
+	_anchor(footer, 0, 1, 0, 1, MARGIN, -44, MARGIN + 640, -MARGIN)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	footer.add_child(row)
@@ -119,7 +163,7 @@ func _build_footer() -> Control:
 	_coords_label.custom_minimum_size.x = 190
 	_coords_label.add_theme_font_size_override("font_size", 12)
 	row.add_child(_coords_label)
-	var hint := UiTheme.label("Arrastrar: mover · Rueda: zoom · Clic: estación", UiTheme.CAPTION)
+	var hint := UiTheme.label("Arrastrar: mover · Rueda: zoom · Clic: estación o tren · Espacio: pausa", UiTheme.CAPTION)
 	row.add_child(hint)
 	return footer
 

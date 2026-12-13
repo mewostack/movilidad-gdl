@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "line_id": "L1",
+  "description": "Parámetros operativos de la Línea 1 para la simulación. NO son horarios ni datos oficiales de SITEUR salvo que 'classification' sea 'oficial_verificado'. Ver docs/OPERATIONS.md.",
+  "classifications": {
+    "oficial_verificado": "Dato oficial de SITEUR verificado en una fuente primaria.",
+    "referencia_secundaria": "Valor publicado por fuentes secundarias (prensa, enciclopedias); no verificado con SITEUR.",
+    "estimado": "Valor provisional de simulación, elegido para que el modelo sea razonable; no es un dato real."
+  },
+  "simulation": {
+    "start_date": "2027-01-04",
+    "day_start_time": "04:55:00"
+  },
+  "parameters": {
+    "service_start": {
+      "value": "05:00",
+      "classification": "referencia_secundaria",
+      "note": "Horario 05:00–23:00 publicado en guías de terceros para las líneas 1, 2 y 3."
+    },
+    "service_end": {
+      "value": "23:00",
+      "classification": "referencia_secundaria",
+      "note": "Última salida programada desde las terminales."
+    },
+    "headway_s": {
+      "value": 360,
+      "classification": "estimado",
+      "note": "Intervalo ilustrativo de 6 minutos; no es la frecuencia oficial."
+    },
+    "fleet_size": {
+      "value": 16,
+      "classification": "estimado",
+      "note": "Número de unidades asignadas a la línea en la simulación; no es la flota real."
+    },
+    "max_speed_kmh": {
+      "value": 70,
+      "classification": "referencia_secundaria",
+      "note": "Velocidad máxima de 70 km/h citada en fichas enciclopédicas del sistema."
+    },
+    "operating_speed_kmh": {
+      "value": 45,
+      "classification": "estimado",
+      "note": "Velocidad de crucero entre estaciones, calibrada para obtener una velocidad comercial cercana a los ~30 km/h reportados por fuentes secundarias."
+    },
+    "acceleration_mps2": {
+      "value": 0.9,
+      "classification": "estimado",
+      "note": "Aceleración de servicio típica de tren ligero."
+    },
+    "deceleration_mps2": {
+      "value": 0.9,
+      "classification": "estimado",
+      "note": "Deceleración de servicio típica de tren ligero."
+    },
+    "dwell_time_s": {
+      "value": 25,
+      "classification": "estimado",
+      "note": "Tiempo de permanencia en estaciones intermedias."
+    },
+    "terminal_layover_s": {
+      "value": 240,
+      "classification": "estimado",
+      "note": "Tiempo mínimo de regulación en terminal antes de iniciar el viaje de regreso."
+    },
+    "train_length_m": {
+      "value": 90,
+      "classification": "estimado",
+      "note": "Basado en los andenes de 90 m para trenes triples reportados por la prensa (2018); sólo se usa para dibujar."
+    }
+  }
+}

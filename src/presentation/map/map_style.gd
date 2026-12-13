@@ -58,6 +58,46 @@ const LABEL_OUTLINE := Color("#0b1016")
 const LABEL_OUTLINE_PX := 5
 
 
+# --- Trenes ---------------------------------------------------------------
+## Colores por sentido: distintos del color de la línea y de las estaciones.
+const TRAIN_FORWARD := Color("#ffb703")    ## hacia la última estación (Periférico Sur)
+const TRAIN_BACKWARD := Color("#4cc9f0")   ## hacia la primera estación (Auditorio)
+const TRAIN_OUTLINE := Color("#0b1016")
+const TRAIN_MIN_LENGTH_PX := 16.0
+const TRAIN_WIDTH_PX := 7.0
+## Desplazamiento lateral a la derecha del sentido de marcha (vía de cada sentido).
+const TRAIN_SIDE_OFFSET_PX := 8.0
+const TRAIN_HIT_RADIUS_PX := 12.0
+
+
+static func train_color(direction: int) -> Color:
+	return TRAIN_FORWARD if direction > 0 else TRAIN_BACKWARD
+
+
+## Dibuja un tren como cápsula con morro en el sentido de marcha.
+## `heading`: vector unitario de avance; `length`/`width` en unidades del mundo.
+static func draw_train(ci: CanvasItem, center: Vector2, heading: Vector2, length: float, width: float,
+		color: Color, highlighted: bool, selected: bool, px: float) -> void:
+	var h := heading.normalized()
+	var n := Vector2(-h.y, h.x)
+	var half_l := length * 0.5
+	var half_w := width * 0.5
+	var nose := minf(width * 0.9, length * 0.3)
+	var pts := PackedVector2Array([
+		center - h * half_l - n * half_w,
+		center + h * (half_l - nose) - n * half_w,
+		center + h * half_l,
+		center + h * (half_l - nose) + n * half_w,
+		center - h * half_l + n * half_w,
+	])
+	if selected:
+		ci.draw_circle(center, (length * 0.5 + 6.0 * px), Color(1, 1, 1, 0.22), true, -1.0, true)
+	var outline := pts.duplicate()
+	outline.append(pts[0])
+	ci.draw_colored_polygon(pts, color.lightened(0.25) if highlighted else color)
+	ci.draw_polyline(outline, Color.WHITE if selected else TRAIN_OUTLINE, (2.0 if selected else 1.5) * px, true)
+
+
 static func municipality_fill(municipality_id: String) -> Color:
 	return MUNICIPALITY_FILLS.get(municipality_id, MUNICIPALITY_FILL_DEFAULT)
 

@@ -4,6 +4,8 @@ extends PanelContainer
 
 const HEIGHT := 56.0
 
+var time_controls: TimeControls
+
 
 func _init() -> void:
 	name = "TopBar"
@@ -36,6 +38,11 @@ func _init() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
+	time_controls = TimeControls.new()
+	row.add_child(time_controls)
+	var spacer_right := Control.new()
+	spacer_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer_right)
 
 	row.add_child(_badge("PROTOTIPO", UiTheme.TEXT_MUTED, Color.TRANSPARENT))
 	row.add_child(_badge("v" + AppConfig.version(), UiTheme.TEXT, Color(UiTheme.ACCENT, 0.18)))

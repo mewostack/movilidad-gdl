@@ -3,13 +3,49 @@
 Simulador de gestión del transporte público de la **Zona Metropolitana de
 Guadalajara** (Jalisco, México), desarrollado con Godot 4.
 
-> **Versión 0.1.0 — prototipo.** Mapa de la ZMG y Línea 1 de Mi Tren
-> (Auditorio ↔ Periférico Sur) con sus 20 estaciones interactivas.
-> Aún no hay trenes, pasajeros ni economía (versiones 0.2 en adelante).
+> **Versión 0.2.0 — prototipo.** Mapa de la ZMG y operación de la Línea 1
+> de Mi Tren (Auditorio ↔ Periférico Sur): trenes en ambos sentidos,
+> horarios, frecuencias y gestión de la flota. Aún no hay pasajeros ni
+> economía (versiones 0.3 en adelante, ver [docs/ROADMAP.md](docs/ROADMAP.md)).
+>
+> Los parámetros operativos (horario, intervalo, velocidades, tiempos, flota)
+> son **estimaciones o referencias secundarias no verificadas, no datos
+> oficiales de SITEUR**. Ver [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
-![Vista general](docs/screenshots/01_vista_general.png)
+![Operación de la Línea 1](docs/screenshots/01_operacion_vista_general.png)
 
-## Qué incluye la versión 0.1
+## Qué incluye la versión 0.2
+
+- **Trenes** que circulan por el trazado real de la Línea 1 en **ambos
+  sentidos**, se detienen en cada estación durante el tiempo de parada,
+  regulan en la terminal, invierten el sentido y regresan.
+- **Programación automática de salidas** desde ambas terminales según inicio,
+  fin e intervalo, con una **flota limitada**: nunca se crean unidades extra.
+  Si la flota no alcanza, el juego lo avisa y cuenta las salidas no
+  cubiertas.
+- **Reloj simulado** independiente del tiempo real: iniciar, pausar,
+  reanudar, reiniciar el día y velocidades 1x, 2x, 5x, 10x y 30x. El
+  resultado es determinista e independiente de los FPS.
+- **Panel de operación**: unidades totales, en circulación, detenidas y
+  disponibles; frecuencia configurada, intervalo promedio observado, salidas
+  realizadas y unidades necesarias.
+- **Selección de trenes** (clic en el mapa) con datos en vivo: identificador,
+  sentido, estado, estaciones anterior y siguiente, velocidad, llegada
+  estimada, viaje y origen → destino.
+- **Configurar servicio**: horario, intervalo, unidades, velocidad máxima y
+  operativa, tiempo de parada y regulación, con la clasificación de cada
+  valor (referencia no verificada / estimado) y el cálculo en vivo de las
+  unidades necesarias.
+
+| Tren hacia Periférico Sur | Tren hacia Auditorio |
+|---|---|
+| ![Tren hacia Periférico Sur](docs/screenshots/02_tren_hacia_periferico_sur.png) | ![Tren hacia Auditorio](docs/screenshots/03_tren_hacia_auditorio.png) |
+
+| Estación | Configuración del servicio |
+|---|---|
+| ![Estación Juárez](docs/screenshots/04_estacion_juarez.png) | ![Configurar servicio](docs/screenshots/05_configurar_servicio.png) |
+
+## Incluido desde la versión 0.1
 
 - Mapa de los cinco municipios: Guadalajara, Zapopan, San Pedro Tlaquepaque,
   Tonalá y Tlajomulco de Zúñiga (límites oficiales de OpenStreetMap).
@@ -54,6 +90,11 @@ El primer comando (solo la primera vez) genera la caché del proyecto.
 | Acción | Control |
 |---|---|
 | Seleccionar estación | Clic izquierdo sobre la estación o en la lista del panel |
+| Seleccionar tren | Clic izquierdo sobre el tren (ámbar: hacia Periférico Sur; cian: hacia Auditorio) |
+| Iniciar / pausar la simulación | Botones ▶ / ❚❚ de la barra superior, o `Espacio` |
+| Velocidad de simulación | Botones `1x`…`30x`, o teclas `1`–`5` |
+| Reiniciar el día | Botón ↻ de la barra superior |
+| Configurar el servicio | Botón «Configurar servicio» del panel de operación |
 | Deseleccionar | Clic en una zona vacía del mapa, `Esc` o «Volver a la línea» |
 | Zoom | Rueda del ratón (hacia el cursor), botones `+`/`−`, teclas `+`/`−`, pellizco |
 | Desplazar | Arrastrar con cualquier botón, flechas o `WASD`, gesto de dos dedos |
@@ -65,10 +106,13 @@ El primer comando (solo la primera vez) genera la caché del proyecto.
 GODOT=/ruta/a/godot ./run_tests.sh
 ```
 
-Ejecuta 69 pruebas de Godot (validación de JSON, datos de la Línea 1,
-geografía, red, lógica de presentación e integración de la escena con clics,
-zoom y arrastre simulados) y 5 del pipeline de datos en Python. Para
-ejecutar sólo las de Godot:
+Ejecuta 123 pruebas de Godot y 5 del pipeline de datos en Python. Las de
+Godot cubren la validación de JSON, los datos de la Línea 1, la geografía,
+la red, el reloj, la cinemática, la programación de salidas, la flota, la
+simulación ferroviaria (ambos sentidos, paradas, inversión en terminales,
+independencia de los FPS) y la integración de la escena con clics, teclas y
+controles simulados. Las pruebas de simulación avanzan horas simuladas sin
+esperas reales. Para ejecutar sólo las de Godot:
 
 ```bash
 godot --headless --path . -s res://tests/run_tests.gd
@@ -88,7 +132,7 @@ python3 tools/data_pipeline/build_data.py --refresh
 
 Descarga los datos de OpenStreetMap distribuidos por Overture Maps (S3
 público, sin claves) y reescribe `data/`. El resultado es determinista para
-una misma *release* de Overture. Detalles en [docs/DATA.md](docs/DATA.md).
+una misma *release* de Overture. Detalles en [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 
 ## Estructura
 
@@ -96,28 +140,33 @@ una misma *release* de Overture. Detalles en [docs/DATA.md](docs/DATA.md).
 project.godot            Configuración del proyecto Godot
 scenes/main.tscn         Escena principal
 src/
-  app/                   Arranque y configuración (main.gd, app_config.gd)
+  app/                   Arranque, configuración y SimulationRunner
   core/                  Núcleo sin dependencias de escena (futuro límite con Rust)
     geo/                 Proyección y utilidades geográficas
     data/                Carga JSON y validación genérica
     transport/           Modelo de red: líneas, estaciones, validador, repositorio
     map/                 Capas cartográficas GeoJSON
+    simulation/          Reloj, trazado operativo, flota, salidas, trenes
   presentation/
-    map/                 Vista del mapa, cámara, capas de dibujo, estilo
-    ui/                  HUD: barra superior, panel, leyenda, controles
+    map/                 Vista del mapa, cámara, capas de dibujo (incl. trenes), estilo
+    ui/                  HUD: barra con reloj, paneles, leyenda, configuración
 data/
   transport/network.json             Índice de líneas
   transport/tren_ligero/linea_1.json Línea 1: estaciones y trazado
   map/*.geojson                      Municipios, vialidad, vías férreas
+  operations/linea_1_operacion.json  Parámetros de servicio (clasificados)
 tests/                   Runner propio, pruebas unitarias y de integración
 tools/                   Pipeline de datos (Python) y capturas de pantalla
-docs/                    Arquitectura, datos, capturas
+docs/                    Arquitectura, datos, operación, hoja de ruta, capturas
+CLAUDE.md                Convenciones para asistentes de código
 ```
 
 ## Documentación
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — arquitectura y decisiones.
-- [docs/DATA.md](docs/DATA.md) — fuentes, metodología y modelo de datos.
+- [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) — fuentes, metodología y modelo de datos.
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) — modelo de operación, parámetros y su clasificación.
+- [docs/ROADMAP.md](docs/ROADMAP.md) — plan de versiones.
 - [CHANGELOG.md](CHANGELOG.md) — cambios por versión y limitaciones conocidas.
 
 ## Licencia

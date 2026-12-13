@@ -3,7 +3,7 @@ extends Control
 ## Muestra gráfica de un elemento del mapa, dibujada con el mismo estilo
 ## (MapStyle) que el mapa para que la leyenda nunca se desincronice.
 
-enum Kind { ROUTE, STATION, TERMINAL, ROAD, CONTEXT_RAIL, MUNICIPALITY }
+enum Kind { ROUTE, STATION, TERMINAL, ROAD, CONTEXT_RAIL, MUNICIPALITY, TRAIN }
 
 var kind: Kind
 var color: Color
@@ -33,6 +33,9 @@ func _draw() -> void:
 			draw_line(line[0], line[1], style["color"].lightened(0.1), style["px"] + 0.5, true)
 		Kind.CONTEXT_RAIL:
 			draw_line(line[0], line[1], MapStyle.CONTEXT_RAIL, MapStyle.CONTEXT_RAIL_PX + 0.5, true)
+		Kind.TRAIN:
+			var dir := 1 if variant == "forward" else -1
+			MapStyle.draw_train(self, Vector2(size.x * 0.5, cy), Vector2(dir, 0), 26.0, MapStyle.TRAIN_WIDTH_PX, MapStyle.train_color(dir), false, false, 1.0)
 		Kind.MUNICIPALITY:
 			var r := Rect2(Vector2(4, 2), Vector2(size.x - 8, size.y - 4))
 			draw_rect(r, MapStyle.municipality_fill("guadalajara"))

@@ -1,5 +1,11 @@
 # Datos — fuentes, metodología y modelo
 
+> Este documento cubre los datos **geográficos y de infraestructura**
+> (verificables en OpenStreetMap). Los parámetros **operativos** (horarios,
+> frecuencias, velocidades, flota), que en v0.2 son estimaciones o
+> referencias secundarias no verificadas, se documentan en
+> [OPERATIONS.md](OPERATIONS.md).
+
 ## Fuentes
 
 | Dato | Fuente | Identificación |
@@ -103,6 +109,14 @@ Reglas que aplica el validador (`TransportDataValidator`):
   lat 20.30…21.05).
 - Tramos del trazado continuos (fin de uno = inicio del siguiente).
 - Cada estación a ≤ 100 m del trazado.
+
+### Operación (`data/operations/linea_1_operacion.json`)
+
+Parámetros de servicio de la Línea 1 con su `value`, `classification`
+(`oficial_verificado`, `referencia_secundaria` o `estimado`) y una `note` que
+justifica el valor. Lo valida `OperationsConfig.validate_document`. El
+esquema completo y el origen de cada valor están en
+[OPERATIONS.md](OPERATIONS.md).
 
 ### Capas cartográficas (`data/map/*.geojson`)
 

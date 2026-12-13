@@ -43,6 +43,8 @@ func setup(network: TransportNetwork) -> void:
 				"%s · %s" % [line.name, TransportVocabulary.route_level_label(level).to_lower()])
 		_add_row(LegendSwatch.new(LegendSwatch.Kind.STATION, line.color), "Estación")
 		_add_row(LegendSwatch.new(LegendSwatch.Kind.TERMINAL, line.color), "Estación terminal")
+		_add_row(LegendSwatch.new(LegendSwatch.Kind.TRAIN, Color.WHITE, "forward"), "Tren hacia %s" % line.last_station().name)
+		_add_row(LegendSwatch.new(LegendSwatch.Kind.TRAIN, Color.WHITE, "backward"), "Tren hacia %s" % line.first_station().name)
 	_add_row(LegendSwatch.new(LegendSwatch.Kind.CONTEXT_RAIL), "Otras vías férreas")
 	_add_row(LegendSwatch.new(LegendSwatch.Kind.ROAD, Color.WHITE, "motorway"), "Autopista / vía rápida")
 	_add_row(LegendSwatch.new(LegendSwatch.Kind.ROAD, Color.WHITE, "primary"), "Avenida principal")

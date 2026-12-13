@@ -8,6 +8,7 @@ extends PanelContainer
 signal station_requested(station_id: String)
 signal center_requested(station_id: String)
 signal overview_requested
+signal center_train_requested(train_id: String)
 
 const WIDTH := 340.0
 
@@ -25,6 +26,7 @@ var order_label: Label
 var fields: Dictionary = {}  # clave -> Label con el valor
 var previous_button: Button
 var next_button: Button
+var train_view: TrainInfoView
 
 
 func _init() -> void:
@@ -43,6 +45,10 @@ func setup(network: TransportNetwork) -> void:
 	_network = network
 	_build_overview()
 	_build_detail()
+	train_view = TrainInfoView.new()
+	train_view.back_requested.connect(func() -> void: overview_requested.emit())
+	train_view.follow_requested.connect(func(id: String) -> void: center_train_requested.emit(id))
+	_content.add_child(train_view)
 	show_overview()
 
 
@@ -54,6 +60,7 @@ func show_overview() -> void:
 	_current_station_id = ""
 	overview_view.visible = true
 	detail_view.visible = false
+	train_view.visible = false
 	_update_row_selection()
 
 
@@ -80,7 +87,22 @@ func show_station(station: Station) -> void:
 	_set_neighbour_button(next_button, next, "— (terminal)")
 	overview_view.visible = false
 	detail_view.visible = true
+	train_view.visible = false
 	_update_row_selection()
+
+
+## Muestra (o actualiza) la ficha de un tren. `info` = TrainInfoView.describe().
+func show_train(info: Dictionary) -> void:
+	_current_station_id = ""
+	train_view.show_train(info)
+	overview_view.visible = false
+	detail_view.visible = false
+	train_view.visible = true
+	_update_row_selection()
+
+
+func is_showing_train() -> bool:
+	return train_view.visible
 
 
 # -------------------------------------------------------------------------
