@@ -2,15 +2,16 @@ class_name ServiceConfigDialog
 extends Control
 ## Diálogo modal para configurar el servicio de una línea: horario,
 ## frecuencia, composición de la flota (trenes por número de vagones),
-## velocidades y tiempos. Calcula en vivo la duración del viaje y los trenes
-## necesarios.
+## velocidades, tiempos y vía (sentido de circulación, curvas y cantones).
+## Calcula en vivo la duración del viaje y los trenes necesarios.
 
 signal apply_requested(values: Dictionary)
 signal restore_defaults_requested
 
 const CAPTION_WIDTH := 220.0
 
-var _track: LineTrack
+var _rail: RailLine
+var _running_side: OptionButton
 var _base_config: OperationsConfig
 var _inputs: Dictionary = {}  # clave -> SpinBox (horas: [SpinBox h, SpinBox m]; flota: "cars_N")
 var _fleet_grid: GridContainer
@@ -76,6 +77,25 @@ func _init() -> void:
 	fleet_total_label.name = "FleetTotalLabel"
 	box.add_child(fleet_total_label)
 
+	box.add_child(HSeparator.new())
+	box.add_child(UiTheme.label("VÍA Y SEÑALIZACIÓN", UiTheme.SECTION))
+	var track_grid := GridContainer.new()
+	track_grid.columns = 2
+	track_grid.add_theme_constant_override("h_separation", 12)
+	track_grid.add_theme_constant_override("v_separation", 6)
+	box.add_child(track_grid)
+	var side_caption := UiTheme.label("Circulación", UiTheme.MUTED)
+	side_caption.custom_minimum_size.x = CAPTION_WIDTH
+	track_grid.add_child(side_caption)
+	_running_side = OptionButton.new()
+	_running_side.name = "Input_running_side"
+	for side: String in OperationsConfig.RUNNING_SIDES:
+		_running_side.add_item("Por la %s" % side)
+	_running_side.item_selected.connect(func(_i: int) -> void: _refresh())
+	track_grid.add_child(_running_side)
+	_add_row(track_grid, "lateral_acceleration_mps2", "Aceleración lateral en curva (m/s²)", 0.3, 1.5, 0.05)
+	_add_row(track_grid, "max_block_length_m", "Longitud máxima de cantón (m)", 100, 5000, 50)
+
 	summary_label = UiTheme.label("", UiTheme.MUTED)
 	summary_label.name = "SummaryLabel"
 	summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -108,8 +128,8 @@ func _init() -> void:
 	box.add_child(buttons)
 
 
-func open(track: LineTrack, config: OperationsConfig) -> void:
-	_track = track
+func open(rail: RailLine, config: OperationsConfig) -> void:
+	_rail = rail
 	_base_config = config
 	var v := config.to_values()
 	for key in ["service_start", "service_end"]:
@@ -118,8 +138,9 @@ func open(track: LineTrack, config: OperationsConfig) -> void:
 		_inputs[key][1].set_value_no_signal(hm[1].to_int())
 	_inputs["headway_s"].set_value_no_signal(v["headway_s"] / 60.0)
 	_inputs["terminal_layover_s"].set_value_no_signal(v["terminal_layover_s"] / 60.0)
-	for key in ["max_speed_kmh", "operating_speed_kmh", "dwell_time_s"]:
+	for key in ["max_speed_kmh", "operating_speed_kmh", "dwell_time_s", "lateral_acceleration_mps2", "max_block_length_m"]:
 		_inputs[key].set_value_no_signal(v[key])
+	_running_side.select(OperationsConfig.RUNNING_SIDES.find(v[OperationsConfig.RUNNING_SIDE_KEY]))
 	_build_fleet_rows(config)
 	_refresh()
 	show()
@@ -139,6 +160,9 @@ func current_values() -> Dictionary:
 	v["max_speed_kmh"] = float(_inputs["max_speed_kmh"].value)
 	v["operating_speed_kmh"] = float(_inputs["operating_speed_kmh"].value)
 	v["dwell_time_s"] = int(_inputs["dwell_time_s"].value)
+	v[OperationsConfig.RUNNING_SIDE_KEY] = OperationsConfig.RUNNING_SIDES[maxi(_running_side.selected, 0)]
+	v["lateral_acceleration_mps2"] = snappedf(_inputs["lateral_acceleration_mps2"].value, 0.01)
+	v["max_block_length_m"] = int(_inputs["max_block_length_m"].value)
 	return v
 
 
@@ -166,11 +190,15 @@ func _refresh() -> void:
 		return
 	var cfg := _base_config.duplicate_config()
 	cfg.apply_values(values)
-	var t := RailSimulation.measure_one_way_time_s(_track, cfg)
-	var required := RailSimulation.required_units_for(t, cfg)
+	var rail := _rail.configured(cfg)
+	var t_fwd := RailSimulation.measure_one_way_time_s(rail.running(LineTrack.FORWARD), cfg)
+	var t_bwd := RailSimulation.measure_one_way_time_s(rail.running(LineTrack.BACKWARD), cfg)
+	var required := RailSimulation.required_units_for(t_fwd, t_bwd, cfg)
 	var deps := ServiceSchedule.departure_times(cfg.service_start_ms, cfg.service_end_ms, cfg.headway_ms()).size()
-	summary_label.text = "Viaje terminal a terminal: %s min · velocidad comercial %.1f km/h · %d salidas por sentido · trenes necesarios: %d%s" % [
-		SimTime.format_duration(t), _track.length_m / t * 3.6, deps, required,
+	var names := rail.station_names
+	summary_label.text = "Viaje hacia %s: %s min · hacia %s: %s min · velocidad comercial %.1f km/h · %d salidas por sentido · trenes necesarios: %d%s" % [
+		names[-1], SimTime.format_duration(t_fwd), names[0], SimTime.format_duration(t_bwd),
+		RailSimulation.commercial_speed_for(rail, t_fwd, t_bwd), deps, required,
 		"" if cfg.fleet_size >= required else "  ⚠ la flota (%d trenes) no alcanza" % cfg.fleet_size]
 
 

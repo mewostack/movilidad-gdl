@@ -18,15 +18,40 @@ static func small_line_document() -> Dictionary:
 	var stations: Array = doc["stations"].slice(0, 3)
 	stations[-1]["next_station_id"] = null
 	doc["stations"] = stations
+	for track: Dictionary in doc["route"]["tracks"]:
+		track["stops"] = track["stops"].slice(0, 3)
 	return doc
 
 
 const OPERATIONS_PATH := "res://data/operations/linea_1_operacion.json"
 
 
-static func line_1_track() -> LineTrack:
+static var _rail_cache: RailLine
+
+
+static func line_1() -> TransitLine:
 	var net := TransportRepository.load_network(AppConfig.TRANSPORT_INDEX_PATH, AppConfig.data_bounds()).network
-	return LineTrack.build(net.get_line("L1"), AppConfig.create_projection()).track
+	return net.get_line("L1")
+
+
+## Eje único del trazado de la L1 (v0.1).
+static func line_1_track() -> LineTrack:
+	return LineTrack.build(line_1(), AppConfig.create_projection()).track
+
+
+## Infraestructura de doble vía de la L1 (sin configurar; compartida: las
+## simulaciones trabajan sobre copias configuradas).
+static func line_1_rail() -> RailLine:
+	if _rail_cache == null:
+		var built := RailLine.build(line_1(), AppConfig.create_projection())
+		assert(built.errors.is_empty(), str(built.errors))
+		_rail_cache = built.rail
+	return _rail_cache
+
+
+## Copia configurada de la doble vía de la L1.
+static func line_1_rail_configured(cfg: OperationsConfig = null) -> RailLine:
+	return line_1_rail().configured(cfg if cfg else default_operations())
 
 
 static func default_operations() -> OperationsConfig:
@@ -43,7 +68,7 @@ static func line_1_simulation(overrides: Dictionary = {}, record_events: bool = 
 		var errors := OperationsConfig.validate_values(values)
 		assert(errors.is_empty(), str(errors))
 		cfg.apply_values(values)
-	var sim := RailSimulation.new(line_1_track(), cfg)
+	var sim := RailSimulation.new(line_1_rail(), cfg)
 	sim.record_events = record_events
 	return sim
 

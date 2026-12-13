@@ -69,6 +69,13 @@ const TRAIN_MIN_LENGTH_PX := 16.0
 const TRAIN_WIDTH_PX := 7.0
 ## Desplazamiento lateral a la derecha del sentido de marcha (vía de cada sentido).
 const TRAIN_SIDE_OFFSET_PX := 8.0
+## Semiseparación típica entre los ejes de la doble vía (m).
+const DOUBLE_TRACK_HALF_GAP_M := 2.0
+## A partir de este zoom se dibujan las dos vías reales y los trenes van
+## exactamente sobre ellas.
+const TRACK_DETAIL_MIN_ZOOM := 1.0
+const TRACK_DETAIL_COLOR := Color(1.0, 1.0, 1.0, 0.6)
+const TRACK_DETAIL_PX := 1.2
 const TRAIN_HIT_RADIUS_PX := 12.0
 
 

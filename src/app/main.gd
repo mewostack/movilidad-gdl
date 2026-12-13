@@ -8,6 +8,8 @@ extends Node
 ## Frecuencia de refresco de los paneles de texto (Hz). Los trenes se
 ## redibujan en cada fotograma.
 const PANEL_REFRESH_HZ := 10.0
+## Duración de la retención por incidencia que el jugador puede provocar (s).
+const INCIDENT_HOLD_S := 120.0
 
 @onready var map_view: MapView = $MapView
 @onready var hud: Hud = $Hud
@@ -121,15 +123,24 @@ func _setup_simulation() -> void:
 	if simulated_line == null:
 		load_errors.append("Operación: no existe la línea %s" % AppConfig.SIMULATED_LINE_ID)
 		return
-	var track_result := LineTrack.build(simulated_line, map_view.projection)
-	load_errors.append_array(track_result.errors)
+	var rail_result := RailLine.build(simulated_line, map_view.projection)
+	load_errors.append_array(rail_result.errors)
 	var ops := OperationsRepository.load_config(AppConfig.OPERATIONS_PATH, operations_override_path)
 	load_errors.append_array(ops.errors)
 	load_warnings.append_array(ops.warnings)
-	if track_result.track == null or ops.config == null:
+	if rail_result.rail == null or ops.config == null:
 		return
-	simulation = RailSimulation.new(track_result.track, ops.config)
-	map_view.setup_trains(track_result.track, ops.config.car_length_m)
+	var rail_errors := rail_result.rail.config_errors(ops.config)
+	if not rail_errors.is_empty() and ops.has_overrides:
+		# Ajustes del jugador incompatibles con la línea: se usan los predeterminados.
+		load_warnings.append("Ajustes del jugador ignorados: %s" % "; ".join(rail_errors))
+		ops = OperationsRepository.load_config(AppConfig.OPERATIONS_PATH)
+		rail_errors = rail_result.rail.config_errors(ops.config)
+	if not rail_errors.is_empty():
+		load_errors.append_array(rail_errors)
+		return
+	simulation = RailSimulation.new(rail_result.rail, ops.config)
+	map_view.setup_trains(simulation.rail, ops.config.car_length_m)
 	runner.setup(simulation)
 
 
@@ -140,11 +151,14 @@ func apply_operations_values(values: Dictionary) -> PackedStringArray:
 		return errors
 	var cfg := simulation.config.duplicate_config()
 	cfg.apply_values(values)
+	errors = simulation.rail.config_errors(cfg)
+	if not errors.is_empty():
+		return errors
 	var save_error := OperationsRepository.save_overrides(cfg, operations_override_path)
 	if not save_error.is_empty():
 		push_warning(save_error)
 	runner.apply_config(cfg)
-	map_view.setup_trains(simulation.track, cfg.car_length_m)
+	map_view.setup_trains(simulation.rail, cfg.car_length_m)
 	return errors
 
 
@@ -153,8 +167,16 @@ func restore_default_operations() -> void:
 	var ops := OperationsRepository.load_config(AppConfig.OPERATIONS_PATH)
 	if ops.config:
 		runner.apply_config(ops.config)
-		map_view.setup_trains(simulation.track, ops.config.car_length_m)
-		hud.open_config_dialog(simulation.track, simulation.config)
+		map_view.setup_trains(simulation.rail, ops.config.car_length_m)
+		hud.open_config_dialog(simulation.rail, simulation.config)
+
+
+## Retiene un tren en viaje (incidencia) durante INCIDENT_HOLD_S.
+func hold_train(train_id: String) -> bool:
+	if simulation == null or not simulation.hold_unit(train_id, INCIDENT_HOLD_S):
+		return false
+	_refresh_train_panel()
+	return true
 
 
 func _on_frame_advanced(alpha: float) -> void:
@@ -209,9 +231,10 @@ func _connect_signals() -> void:
 	hud.pause_requested.connect(runner.pause)
 	hud.restart_requested.connect(runner.reset_day)
 	hud.speed_requested.connect(runner.set_speed)
-	hud.configure_requested.connect(func() -> void: hud.open_config_dialog(simulation.track, simulation.config))
+	hud.configure_requested.connect(func() -> void: hud.open_config_dialog(simulation.rail, simulation.config))
 	hud.config_apply_requested.connect(apply_operations_values)
 	hud.config_restore_requested.connect(restore_default_operations)
+	hud.hold_train_requested.connect(hold_train)
 
 
 func _apply_insets() -> void:

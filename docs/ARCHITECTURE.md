@@ -65,13 +65,18 @@ data/*.json ─► JsonFileLoader ─► Validador ─► Repositorio ─► Mod
 
 ```
 data/operations/linea_1_operacion.json ─► OperationsRepository ─► OperationsConfig
-TransitLine (L1) + GeoProjection ─────► LineTrack (eje continuo, km de estaciones)
-                                              │
-        RailSimulation ◄──────────────────────┘
+TransitLine (L1, route.tracks) + GeoProjection ─► RailLine (dos LineTrack reales)
+                                                     │ configure(config)
+                                                     ├─ RunningTrack ×2 (vía de cada sentido,
+                                                     │    cantones y señales)
+                                                     └─ SpeedProfile ×2 (curvas y tramos)
+        RailSimulation (copia configurada de RailLine) ◄─┘
           ├─ SimulationClock   (ms enteros, pasos fijos de 100 ms, multiplicador)
           ├─ ServiceSchedule   (salidas de ambas terminales por intervalo)
-          ├─ FleetManager      (unidades, asignación FIFO por terminal)
-          └─ TrainMotion       (perfil trapezoidal, frenado exacto en estación)
+          ├─ FleetManager      (unidades, andenes y cochera, asignación por terminal)
+          ├─ bloqueo fijo      (ocupación de cantones, autorización de movimiento,
+          │                     reserva de andén, salidas retenidas, incidencias)
+          └─ TrainMotion       (límites vigentes y futuros, frenado exacto en el punto de parada)
                 │ lectura
 SimulationRunner (Node, _process) ──señales──► main.gd ─► TrainLayer, OperationsPanel,
                                                           TimeControls, TrainInfoView
@@ -82,12 +87,16 @@ SimulationRunner (Node, _process) ──señales──► main.gd ─► TrainLa
 | `SimTime` | Conversión y formato de horas y fechas (`HH:MM:SS`, «lun 4 ene 2027»). |
 | `SimulationClock` | Hora simulada, pausa, multiplicadores, acumulador de tiempo real, paso de medianoche. |
 | `OperationsConfig` / `OperationsRepository` | Parámetros y composición de la flota (trenes por número de vagones), validación, ajustes del jugador en `user://`. |
-| `LineTrack` | Eje de la línea en coordenadas de mundo, distancia acumulada, punto kilométrico de cada estación, posición y tangente en cualquier punto. |
-| `TrainMotion` | Integración de un paso: acelera, navega y frena para parar exactamente en la estación; tiempo analítico de un tramo. |
-| `TrainUnit` | Estado de una unidad (disponible, en marcha, detenido en estación, en regulación) y su número de vagones. |
+| `TrackGeometry` | Una vía real de los datos (lado, paradas por estación, tramos). |
+| `LineTrack` | Eje de una vía (o del trazado) en coordenadas de mundo, distancia acumulada, punto kilométrico de cada estación, posición y tangente en cualquier punto. |
+| `RailLine` | Las dos vías de la línea, la vía de cada sentido (`running_side`), andenes de terminal y posición de dibujo en los escapes. |
+| `RunningTrack` | Una vía en su sentido de marcha (coordenada `x` desde la terminal de origen): paradas, cantones y señales. |
+| `SpeedProfile` | Restricciones de velocidad por curvatura (v = √(a·R)) y por tramo configurado; consultas de límite sobre el tren y límites por delante. |
+| `TrainMotion` | Integración de un paso con el límite vigente, los límites futuros y el punto de parada (estación o señal), sin rebasarlo. |
+| `TrainUnit` | Estado de una unidad (disponible en andén o cochera, en marcha, detenido en estación, en regulación), su vía, cantones ocupados, detención en señal, retención por incidencia y número de vagones. |
 | `ServiceSchedule` | Salidas programadas de ambas terminales. |
 | `FleetManager` | Creación de la flota según su composición, reparto alterno entre terminales y asignación de unidades. |
-| `RailSimulation` | Orquesta un paso: reloj → unidades → salidas; cálculo de unidades necesarias, intervalos observados y ETA. |
+| `RailSimulation` | Orquesta un paso: reloj → unidades (autorización, movimiento, ocupación de cantones) → salidas; cálculo de unidades necesarias por sentido, intervalos observados, ETA e incidencias (`hold_unit`). |
 
 La simulación no conoce nodos, escenas ni la interfaz. La presentación lee
 `fleet.units` y el reloj, y dibuja con interpolación dentro del paso.
@@ -143,20 +152,22 @@ archivos `.tscn` frágiles de editar a mano y mantiene cada componente
 autocontenido y comprobable.
 
 **ADR-9. Simulación en GDScript puro, con paso fijo y tiempo entero.** En
-0.2 no se incorpora Rust: una jornada completa (≈ 648 000 pasos) se simula en
-≈ 20 s en modo headless, y en juego a 30x sólo hay 5 pasos por fotograma, así
-que el rendimiento no lo justifica. El tiempo se guarda en milisegundos
+0.2 no se incorpora Rust: una jornada completa (≈ 684 000 pasos) se simula en
+≈ 50 s en modo headless con señalización y límites de velocidad, y en juego
+a 30x sólo hay 5 pasos por fotograma (≈ 0.4 ms), así que el rendimiento no
+lo justifica. El tiempo se guarda en milisegundos
 enteros y el tiempo real se acumula en microsegundos enteros. Así el
 resultado es idéntico con cualquier tasa de fotogramas, algo que verifican
 las pruebas. No se usan números aleatorios.
 
-**ADR-10. Un eje por línea, sentido como signo.** Cada tren guarda su punto
-kilométrico sobre el eje continuo de la Línea 1 y su sentido (+1/−1). La
-posición se deriva siempre del trazado, así que un tren no puede salirse de la
-vía. La doble vía se representa sólo visualmente, desplazando cada tren unos
-píxeles a la derecha de su sentido de marcha. Un modelo con dos vías
-independientes queda para cuando haga falta (cambios de vía, vía única
-temporal).
+**ADR-10. Dos vías reales, una por sentido.** La doble vía se extrae de OSM
+como dos ejes (`route.tracks`) y cada sentido circula siempre por el suyo
+(`running_side`). Cada tren guarda su vía, su punto kilométrico y su
+sentido; su posición se deriva siempre de esa vía, así que no puede salirse
+de ella. La lógica de marcha trabaja en la coordenada `x` de cada sentido
+(`RunningTrack`), lo que simplifica límites y cantones. Los escapes de las
+terminales no tienen geometría propia (cambio de vía en la estación) y no
+hay vía única temporal: ambos quedan para cuando las incidencias lo pidan.
 
 **ADR-11. Un único nodo hace avanzar el tiempo.** `SimulationRunner` es el
 único lugar donde el tiempo real entra en la simulación. Las pruebas no lo
@@ -168,6 +179,20 @@ salida sin unidad disponible se cancela y se contabiliza; nunca se crea un
 tren extra. Retrasarla exigiría una política de reprogramación que conviene
 diseñar junto con las incidencias.
 
+**ADR-13. Bloqueo fijo con ocupación incremental.** Cada vía de circulación
+se divide en cantones (señal de salida en cada estación más señales
+intermedias). Un tren puede avanzar hasta 10 m antes de la señal del primer
+cantón ocupado; la ocupación se actualiza al avanzar cada tren (entra al
+rebasar la señal con el frente, libera cuando sale la cola), en lugar de
+recalcularse cada paso. Cualquier doble ocupación se cuenta en
+`block_conflicts`, que las pruebas exigen a 0. Las terminales tienen un
+andén por vía y una cochera; la entrada a la terminal exige reservar andén.
+
+**ADR-14. Límites de velocidad calculados de la geometría.** OSM no aporta
+`maxspeed` para la L1 y no se inventan valores: los límites por curva salen
+del radio medido sobre la vía real y de un parámetro de juego (aceleración
+lateral admisible). Los límites por tramo son configurables.
+
 ## Integración futura del motor en Rust
 
 `RailSimulation` y sus clases auxiliares son la frontera prevista. El plan
@@ -176,20 +201,23 @@ diseñar junto con las incidencias.
 1. Crear `rust/` con un crate `cdylib` usando `godot-rust` (gdext) y un
    archivo `.gdextension` que exponga una clase con la misma API pública que
    `RailSimulation`: `step`, `advance`, `run_until`, `reset_day`,
-   `apply_config`, `fleet.units`, `clock`, `required_units` y
-   `eta_to_next_station_s`.
+   `apply_config`, `hold_unit`, `fleet.units`, `clock`, `rail`,
+   `required_units` y `eta_to_next_station_s`.
 2. El motor lee los mismos JSON (`linea_1.json`, `linea_1_operacion.json`),
    que ya tienen esquema validado y `schema_version`.
 3. `SimulationRunner` seguiría llamando a `advance(delta)`. La presentación
    sólo lee unidades y reloj, así que no cambiaría.
-4. La batería de pruebas de `tests/unit/test_rail_simulation.gd` sirve como
+4. Las pruebas de `tests/unit/test_rail_simulation.gd`,
+   `test_signalling.gd` y `test_speed_profile.gd` sirven como
    especificación ejecutable: la versión Rust debe producir los mismos
    eventos y tiempos.
 
 ## Rendimiento (referencia)
 
 - Carga y validación de todos los datos (≈5.6 MB de GeoJSON): ≈ 0.6 s (medido en headless, CPU de servidor).
-- Simulación de un día completo de la Línea 1 (04:55 → 24:00, 16 unidades):
-  ≈ 20 s en headless, ≈ 22 µs por paso.
-- Ejecución completa de las 127 pruebas de Godot: ≈ 50 s (headless); la
+- Simulación de un día completo de la Línea 1 (04:55 → 24:00, 16 unidades,
+  doble vía, límites y bloqueo): ≈ 50 s en headless, ≈ 80 µs por paso en
+  hora punta.
+- Construcción de las dos vías y su curvatura: ≈ 40 ms.
+- Ejecución completa de las 166 pruebas de Godot: ≈ 2 min (headless); la
   mayor parte son jornadas simuladas.

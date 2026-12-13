@@ -4,7 +4,7 @@ extends RefCounted
 ## de transición vive en RailSimulation.
 
 enum State {
-	AVAILABLE,  ## Disponible en una terminal, sin viaje asignado (no se dibuja).
+	AVAILABLE,  ## Disponible en una terminal, sin viaje asignado (en andén o en cochera).
 	RUNNING,    ## En marcha entre dos estaciones.
 	DWELLING,   ## Detenido en una estación intermedia (permanencia).
 	LAYOVER,    ## Regulación en terminal tras completar un viaje.
@@ -24,6 +24,10 @@ var cars: int = 1
 var state: State = State.AVAILABLE
 ## LineTrack.FORWARD (+1) o LineTrack.BACKWARD (-1).
 var direction: int = LineTrack.FORWARD
+## Vía (índice en RailLine.tracks) sobre la que está: la de su sentido
+## durante un viaje; la de su andén en una terminal.
+var track_index: int = 0
+## Kilometraje del frente del tren sobre su vía.
 var chainage_m: float = 0.0
 ## Kilometraje al inicio del último paso (para interpolar el dibujo).
 var previous_chainage_m: float = 0.0
@@ -45,6 +49,25 @@ var available_since_ms: int = 0
 var trips_completed: int = 0
 ## Identificador del viaje en curso ("" si no tiene).
 var trip_id: String = ""
+## Andén (índice de vía) que ocupa en una terminal; -1 en cochera o en viaje.
+var platform: int = -1
+## Andén reservado en la terminal de destino durante la aproximación (-1 si
+## aún no tiene).
+var reserved_platform: int = -1
+## Andén del que salió en el viaje en curso (-1 si salió de cochera).
+var origin_platform: int = -1
+## Detenido ante una señal en rojo (cantón siguiente ocupado o sin andén
+## libre en la terminal).
+var held_at_signal: bool = false
+## Límite de velocidad vigente sobre el tren (m/s; INF si sólo rige la
+## velocidad de crucero).
+var speed_limit_mps: float = INF
+## Tiempo restante de una retención por incidencia (s).
+var incident_remaining_s: float = 0.0
+## Primer y último cantón ocupados durante un viaje (de la cola al frente;
+## los mantiene RailSimulation).
+var rear_block: int = 0
+var front_block: int = 0
 
 
 func _init(p_id: String, p_line_id: String, p_cars: int = 1) -> void:
@@ -62,6 +85,11 @@ func is_in_trip() -> bool:
 	return state == State.RUNNING or state == State.DWELLING
 
 
-## Se dibuja sobre el mapa (las unidades disponibles quedan en reserva).
+## Disponible en la cochera de una terminal (reserva, no se dibuja).
+func is_in_depot() -> bool:
+	return state == State.AVAILABLE and platform < 0
+
+
+## Se dibuja sobre el mapa (las unidades en cochera quedan en reserva).
 func is_visible_on_track() -> bool:
-	return state != State.AVAILABLE
+	return not is_in_depot()

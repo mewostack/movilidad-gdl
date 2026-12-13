@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pipeline offline de datos geográficos para Movilidad GDL (versión 0.1).
+"""Pipeline offline de datos geográficos para Movilidad GDL.
 
 Descarga datos derivados de OpenStreetMap publicados por Overture Maps
 Foundation (bucket público de S3, sin credenciales) y genera los archivos
@@ -8,7 +8,7 @@ versionados que consume el juego:
     data/map/municipalities.geojson   Límites municipales (5 municipios de la ZMG)
     data/map/roads.geojson            Vialidad principal (motorway..tertiary)
     data/map/railways.geojson         Otras vías férreas (contexto cartográfico)
-    data/transport/tren_ligero/linea_1.json   Línea 1: estaciones y trazado
+    data/transport/tren_ligero/linea_1.json   Línea 1: estaciones, trazado y sus dos vías
 
 El juego NO ejecuta este script: solo lee los archivos generados.
 
@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import heapq
+from collections import defaultdict, deque
 import json
 import math
 import re
@@ -69,6 +70,14 @@ ROAD_COORD_DECIMALS = 5     # ≈ 1 m: suficiente para la vialidad
 # Distancia máxima entre una estación (promedio de sus stop_position, que
 # están sobre la vía) y una vía para anclarla a ella (metros).
 MAX_STATION_TO_TRACK_M = 20.0
+# Doble vía: una parada (stop_position) de OSM debe quedar a menos de esta
+# distancia de la vía de su lado. En el tramo subterráneo algunas paradas
+# están desplazadas lateralmente unos metros; sólo se usa su posición a lo
+# largo de la vía. Las terminales se anclan a su vía con tolerancia estricta.
+MAX_STOP_TO_OWN_TRACK_M = 8.0
+TERMINAL_ANCHOR_M = 0.5
+# Separación mínima admisible entre los ejes de las dos vías.
+MIN_TRACK_SEPARATION_M = 1.0
 EARTH_RADIUS_M = 6_371_008.8
 
 
@@ -267,8 +276,11 @@ class TrackGraph:
         # adyacencia: nodo -> lista de (vecino, longitud_m, pieces)
         # pieces: lista de (nivel, LineString en lon/lat) en sentido nodo -> vecino
         self.adj: dict[str, list] = {}
+        # aristas no dirigidas: (a, b, longitud_m, pieces a->b)
+        self.edges: list = []
 
-    def add_segment(self, rec: dict, anchors: dict[str, Point] | None = None) -> None:
+    def add_segment(self, rec: dict, anchors: dict[str, Point] | None = None,
+                    max_anchor_m: float = MAX_STATION_TO_TRACK_M) -> None:
         """Añade un segmento Overture al grafo.
 
         anchors: puntos (en lon/lat) que deben existir como nodos; si un punto
@@ -281,7 +293,7 @@ class TrackGraph:
         connectors = [{"connector_id": c["connector_id"], "at": float(c["at"])} for c in rec["connectors"]]
         for key, pt in (anchors or {}).items():
             pt_m = LOCAL.fwd(pt)
-            if geom_m.distance(pt_m) <= MAX_STATION_TO_TRACK_M:
+            if geom_m.distance(pt_m) <= max_anchor_m:
                 connectors.append({"connector_id": f"{key}@{rec['id']}", "at": geom_m.project(pt_m) / total})
         flags = rec["rail_flags"] or []
         tunnel = _ranges(flags, lambda r: "is_tunnel" in (r.get("values") or []))
@@ -308,6 +320,7 @@ class TrackGraph:
             reverse = [(lvl, LineString(list(ls.coords)[::-1])) for lvl, ls in reversed(pieces)]
             self.adj.setdefault(a["connector_id"], []).append((b["connector_id"], length, pieces))
             self.adj.setdefault(b["connector_id"], []).append((a["connector_id"], length, reverse))
+            self.edges.append((a["connector_id"], b["connector_id"], length, pieces))
 
     def nearest_node(self, lon: float, lat: float, prefix: str = "") -> tuple[str, float]:
         candidates = [kv for kv in self.node_xy.items() if kv[0].startswith(prefix)] or list(self.node_xy.items())
@@ -358,6 +371,201 @@ def merge_sections(pieces: list) -> list:
 
 
 # --------------------------------------------------------------------------
+# Línea 1: doble vía
+# --------------------------------------------------------------------------
+
+def _unit_tangent(line_m: LineString, at_m: float, half_window_m: float = 10.0) -> tuple[float, float]:
+    a = line_m.interpolate(max(at_m - half_window_m, 0.0))
+    b = line_m.interpolate(min(at_m + half_window_m, line_m.length))
+    dx, dy = b.x - a.x, b.y - a.y
+    norm = math.hypot(dx, dy) or 1.0
+    return dx / norm, dy / norm
+
+
+def side_of(point_m: Point, other_m: Point, tangent: tuple[float, float]) -> str:
+    """Lado de `point_m` respecto a `other_m` mirando en el sentido `tangent`."""
+    dx, dy = point_m.x - other_m.x, point_m.y - other_m.y
+    return "izquierda" if tangent[0] * dy - tangent[1] * dx > 0 else "derecha"
+
+
+def classify_stops_by_side(stations: list, centerline_m: LineString) -> list[dict]:
+    """Para cada estación, {'derecha': (osm_id, Point), 'izquierda': ...}.
+
+    El lado se mide en el sentido de kilometraje de la línea (de la primera a
+    la última estación), comparando entre sí las dos paradas de la estación.
+    """
+    out = []
+    for st in stations:
+        stops = st["stop_points"]
+        if len(stops) != 2:
+            raise SystemExit(f"ERROR: {st['cfg']['name']} debe tener 2 stop_position (una por vía); tiene {len(stops)}")
+        (oa, pa), (ob, pb) = stops
+        ma, mb = LOCAL.fwd(pa), LOCAL.fwd(pb)
+        tangent = _unit_tangent(centerline_m, centerline_m.project(ma))
+        if side_of(ma, mb, tangent) == "izquierda":
+            out.append({"izquierda": (oa, pa), "derecha": (ob, pb)})
+        else:
+            out.append({"derecha": (oa, pa), "izquierda": (ob, pb)})
+    return out
+
+
+def two_disjoint_paths(graph: TrackGraph, sources: list[str], sinks: list[str]) -> list[list]:
+    """Dos caminos sin aristas comunes de longitud total mínima (flujo de
+    coste mínimo con 2 unidades). Devuelve las pieces de cada camino, en el
+    orden de `sources`.
+
+    Usar un escape (cambio de vía) obliga a desviar ambos caminos y alarga el
+    total, así que el resultado sigue las dos vías paralelas.
+    """
+    arcs: list[list] = []  # [u, v, capacidad, coste, (índice de arista, sentido)]
+    out_arcs: dict[str, list[int]] = defaultdict(list)
+
+    def add_arc(u, v, cost, tag):
+        out_arcs[u].append(len(arcs))
+        arcs.append([u, v, 1, cost, tag])
+        out_arcs[v].append(len(arcs))
+        arcs.append([v, u, 0, -cost, None])
+
+    for k, (a, b, length, _) in enumerate(graph.edges):
+        add_arc(a, b, length, (k, +1))
+        add_arc(b, a, length, (k, -1))
+    for s in sources:
+        add_arc("__src__", s, 0.0, None)
+    for t in sinks:
+        add_arc(t, "__snk__", 0.0, None)
+
+    for _ in range(2):
+        dist, prev = {"__src__": 0.0}, {}
+        queue, queued = deque(["__src__"]), {"__src__"}
+        while queue:  # Bellman-Ford con cola (hay costes negativos en el residual)
+            u = queue.popleft()
+            queued.discard(u)
+            for ai in out_arcs[u]:
+                _, v, cap, cost, _ = arcs[ai]
+                if cap > 0 and dist[u] + cost < dist.get(v, math.inf) - 1e-9:
+                    dist[v] = dist[u] + cost
+                    prev[v] = ai
+                    if v not in queued:
+                        queue.append(v)
+                        queued.add(v)
+        if "__snk__" not in dist:
+            raise SystemExit("ERROR: no hay dos vías independientes entre las terminales")
+        v = "__snk__"
+        while v != "__src__":
+            ai = prev[v]
+            arcs[ai][2] -= 1
+            arcs[ai ^ 1][2] += 1
+            v = arcs[ai][0]
+
+    # Flujo neto por arista no dirigida (los usos en sentidos opuestos se anulan).
+    net: dict[int, int] = defaultdict(int)
+    for i in range(0, len(arcs), 2):
+        tag = arcs[i][4]
+        if tag is not None and arcs[i][2] == 0:
+            net[tag[0]] += tag[1]
+    step_from: dict[str, list] = defaultdict(list)
+    for k, flow in sorted(net.items()):
+        a, b, _, pieces = graph.edges[k]
+        if flow > 0:
+            step_from[a].append((b, pieces))
+        elif flow < 0:
+            step_from[b].append((a, [(lvl, LineString(list(ls.coords)[::-1])) for lvl, ls in reversed(pieces)]))
+    paths = []
+    for s in sources:
+        node, pieces, guard = s, [], 0
+        while node not in sinks:
+            if not step_from[node] or guard > len(graph.edges):
+                raise SystemExit("ERROR: no se pudo reconstruir una vía desde %s" % s)
+            node, ps = step_from[node].pop()
+            pieces += ps
+            guard += 1
+        paths.append([(lvl, ls) for lvl, ls in pieces if ls.length > 0])
+    return paths
+
+
+def _join_pieces(pieces: list) -> LineString:
+    coords = []
+    for _, ls in pieces:
+        c = list(ls.coords)
+        coords += c if not coords else c[1:]
+    return LineString(coords)
+
+
+def build_double_track(rail_l1: list, stations: list, centerline_pieces: list) -> list[dict]:
+    """Extrae las dos vías reales de la línea y la posición de cada estación
+    en cada una (a partir de su stop_position de ese lado)."""
+    centerline_m = LOCAL.fwd(_join_pieces(centerline_pieces))
+    sides = classify_stops_by_side(stations, centerline_m)
+
+    # Grafo con las paradas de las terminales ancladas a su propia vía.
+    terminal_anchors = {}
+    for idx in (0, len(stations) - 1):
+        for side, (_, pt) in sides[idx].items():
+            terminal_anchors[f"terminal:{idx}:{side}"] = pt
+    graph = TrackGraph()
+    for rec in rail_l1:
+        graph.add_segment(rec, terminal_anchors, max_anchor_m=TERMINAL_ANCHOR_M)
+
+    def terminal_node(key):
+        nodes = [n for n in graph.node_xy if n.startswith(key + "@")]
+        if nodes:
+            return nodes[0]
+        node, dist = graph.nearest_node(terminal_anchors[key].x, terminal_anchors[key].y)
+        if dist > TERMINAL_ANCHOR_M:
+            raise SystemExit(f"ERROR: la parada {key} no está sobre una vía de la línea")
+        return node  # la parada coincide con un conector existente
+
+    order = ("derecha", "izquierda")
+    sources = [terminal_node(f"terminal:0:{s}") for s in order]
+    sinks = [terminal_node(f"terminal:{len(stations) - 1}:{s}") for s in order]
+    paths = two_disjoint_paths(graph, sources, sinks)
+    lines_m = [LOCAL.fwd(_join_pieces(p)) for p in paths]
+
+    # Comprobaciones: separación y lado constante a lo largo de toda la vía.
+    for k, side in enumerate(order):
+        own, other = lines_m[k], lines_m[1 - k]
+        wrong, samples = 0, 0
+        at = 25.0
+        while at < own.length - 25.0:
+            p = own.interpolate(at)
+            q = other.interpolate(other.project(p))
+            if p.distance(q) < MIN_TRACK_SEPARATION_M:
+                raise SystemExit(f"ERROR: las dos vías se tocan en el km {at / 1000:.2f}")
+            samples += 1
+            wrong += side_of(p, q, _unit_tangent(own, at)) != side
+            at += 50.0
+        if wrong > 0.02 * samples:
+            raise SystemExit(f"ERROR: la vía '{side}' no se mantiene de su lado ({wrong}/{samples} muestras)")
+
+    tracks = []
+    for k, side in enumerate(order):
+        line_m = lines_m[k]
+        stops, last = [], -1.0
+        for st, st_sides in zip(stations, sides):
+            osm_stop, pt = st_sides[side]
+            pm = LOCAL.fwd(pt)
+            at = line_m.project(pm)
+            if line_m.distance(pm) > MAX_STOP_TO_OWN_TRACK_M:
+                raise SystemExit(f"ERROR: la parada de {st['cfg']['name']} ({side}) está a "
+                                 f"{line_m.distance(pm):.1f} m de su vía")
+            if at <= last:
+                raise SystemExit(f"ERROR: {st['cfg']['name']} no avanza sobre la vía '{side}'")
+            last = at
+            on_track = LOCAL.inv(line_m.interpolate(at))
+            stops.append({"station_id": st["cfg"]["id"], "osm_stop_position": osm_stop,
+                          "lon": round(on_track.x, COORD_DECIMALS), "lat": round(on_track.y, COORD_DECIMALS)})
+        sections = merge_sections(paths[k])
+        tracks.append({
+            "id": "V%d" % (k + 1),
+            "side": side,
+            "length_m": round(line_m.length, 1),
+            "stops": stops,
+            "sections": [{"level": s["level"], "coordinates": round_coords(s["coords"])} for s in sections],
+        })
+    return tracks
+
+
+# --------------------------------------------------------------------------
 # Línea 1: estaciones
 # --------------------------------------------------------------------------
 
@@ -396,9 +604,9 @@ def build_line_1(config: dict, transit: list, rail: list) -> dict:
 
     graph = TrackGraph()
     anchors = {f"station:{cfg['id']}": pt for cfg, _, _, pt in found}
-    for rec in rail:
-        if ((rec["names"] or {}).get("primary") or "") == line_cfg["osm_route_name"]:
-            graph.add_segment(rec, anchors)
+    rail_l1 = [rec for rec in rail if ((rec["names"] or {}).get("primary") or "") == line_cfg["osm_route_name"]]
+    for rec in rail_l1:
+        graph.add_segment(rec, anchors)
     print(f"  grafo de vía L1: {len(graph.node_xy)} nodos")
 
     stations = []
@@ -413,6 +621,7 @@ def build_line_1(config: dict, transit: list, rail: list) -> dict:
             "osm_station": osm_id(station_rec), "osm_stops": sorted(osm_id(s) for s in stops),
             "osm_name": (station_rec["names"] or {}).get("primary"),
             "location_tag": tags.get("location"),
+            "stop_points": sorted(((osm_id(s), shapely.from_wkb(s["geometry"])) for s in stops), key=lambda x: x[0]),
         })
 
     # Trazado: cada estación tiene un nodo por vía (doble vía). Se elige la
@@ -471,6 +680,9 @@ def build_line_1(config: dict, transit: list, rail: list) -> dict:
         })
 
     length_m = sum(LOCAL.fwd(ls).length for _, ls in pieces)
+    tracks = build_double_track(rail_l1, stations, pieces)
+    for t in tracks:
+        print(f"  vía {t['id']} ({t['side']}): {t['length_m']:.0f} m")
     return {
         "schema_version": 1,
         "line": {
@@ -485,10 +697,14 @@ def build_line_1(config: dict, transit: list, rail: list) -> dict:
         "stations": out_stations,
         "route": {
             "sections": [{"level": s["level"], "coordinates": round_coords(s["coords"])} for s in sections],
+            "tracks": tracks,
         },
         "source": {**SOURCE_INFO,
                    "notes": "Coordenadas = promedio de los nodos stop_position de OSM de cada estación. "
-                            "Trazado = camino más corto sobre las vías OSM etiquetadas como Línea 1."},
+                            "Trazado = camino más corto sobre las vías OSM etiquetadas como Línea 1. "
+                            "Vías (route.tracks) = los dos caminos sin tramos comunes de longitud total mínima "
+                            "entre las terminales; 'side' es el lado de cada vía mirando de la primera a la "
+                            "última estación; cada estación se sitúa en la proyección de su stop_position de ese lado."},
     }
 
 

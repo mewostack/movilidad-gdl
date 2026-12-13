@@ -63,10 +63,43 @@ func _run() -> void:
 
 	# 5. Diálogo de configuración del servicio.
 	main.clear_selection()
-	main.hud.open_config_dialog(sim.track, sim.config)
+	main.hud.open_config_dialog(sim.rail, sim.config)
 	await _settle()
 	await _shot(abs_dir.path_join("05_configurar_servicio.png"))
 	main.hud.config_dialog.hide()
+
+	# 7. Terminal Periférico Sur con zoom: doble vía y trenes en sus andenes.
+	main.select_station("L1-20", false)
+	var terminal: Vector2 = sim.rail.tracks[0].point_at(sim.rail.platform_chainage(19, 0) - 60.0)
+	main.map_view.center_on(terminal, 1.4, false)
+	main.map_view.update_trains(sim.fleet.units, 0.0)
+	await _settle()
+	await _shot(abs_dir.path_join("07_doble_via_terminal.png"))
+
+	# 8. Incidencia: un tren retenido y el siguiente detenido en señal.
+	main.clear_selection()
+	var leader: TrainUnit = null
+	for u in sim.fleet.units:
+		if u.is_in_trip() and u.direction == LineTrack.FORWARD and u.station_index >= 6 and u.station_index <= 12:
+			leader = u
+			break
+	sim.hold_unit(leader.id, 900.0)
+	var follower: TrainUnit = null
+	for i in 120:
+		sim.run_until(sim.clock.time_ms + 10000)
+		for u in sim.fleet.units:
+			if u.held_at_signal and u.direction == LineTrack.FORWARD:
+				follower = u
+		if follower:
+			break
+	if follower:
+		main.select_train(follower.id, false)
+		main.map_view.update_trains(sim.fleet.units, 0.0)
+		var a: Vector2 = main.map_view.train_layer.get_train_position(follower.id)
+		var b: Vector2 = main.map_view.train_layer.get_train_position(leader.id)
+		main.map_view.center_on((a + b) * 0.5, clampf(500.0 / maxf(a.distance_to(b), 1.0), 0.15, 1.0), false)
+		await _settle()
+		await _shot(abs_dir.path_join("08_detenido_en_senal.png"))
 
 	if sequence:
 		main.select_train(forward.id, true)

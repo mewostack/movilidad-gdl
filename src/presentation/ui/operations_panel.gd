@@ -47,9 +47,10 @@ func _init() -> void:
 	box.add_child(grid)
 	for entry in [
 		["total", "Unidades totales"], ["composition", "Composición"], ["cars", "Vagones"],
-		["running", "En circulación"], ["stopped", "Detenidas"],
+		["running", "En circulación"], ["stopped", "Detenidas"], ["signals", "Detenidas en señal"],
 		["available", "Disponibles"], ["headway", "Frecuencia configurada"], ["interval", "Intervalo promedio"],
 		["departures", "Salidas realizadas"], ["required", "Unidades necesarias"],
+		["blocks", "Cantones de bloqueo"], ["limits", "Límites de velocidad"],
 	]:
 		var k := UiTheme.label(entry[1], UiTheme.MUTED)
 		k.add_theme_font_size_override("font_size", 12)
@@ -90,18 +91,26 @@ func show_simulation(sim: RailSimulation, line_name: String) -> void:
 	_set_value("cars", str(cars))
 	_set_value("running", "%d en marcha" % running)
 	_set_value("stopped", "%d  (%d estación · %d regulación)" % [dwelling + layover, dwelling, layover])
-	_set_value("available", "%d en terminales" % available)
+	_set_value("signals", str(fleet.count_held_at_signal()))
+	var depot := fleet.count_in_depot()
+	_set_value("available", "%d  (%d andén · %d cochera)" % [available, available - depot, depot])
 	_set_value("headway", "cada %s min" % SimTime.format_duration(cfg.headway_s))
 	var avg := sim.average_observed_interval_s()
 	_set_value("interval", "%s min" % SimTime.format_duration(avg) if avg >= 0.0 else "—")
 	_set_value("departures", "%d / %d" % [sim.departures_done, sim.scheduled_departures_count()])
 	_set_value("required", "%d" % sim.required_units())
+	var fwd := sim.rail.running(LineTrack.FORWARD)
+	var bwd := sim.rail.running(LineTrack.BACKWARD)
+	_set_value("blocks", "%d + %d (máx. %d m)" % [fwd.block_count(), bwd.block_count(), cfg.max_block_length_m])
+	_set_value("limits", "%d + %d tramos" % [fwd.profile.count(), bwd.profile.count()])
 
 	var warnings := PackedStringArray()
 	if not sim.is_fleet_sufficient():
 		warnings.append("Flota insuficiente: se necesitan %d trenes para un intervalo de %s min (hay %d)." % [sim.required_units(), SimTime.format_duration(cfg.headway_s), cfg.fleet_size])
 	if sim.departures_missed > 0:
 		warnings.append("Salidas no cubiertas por falta de unidades: %d." % sim.departures_missed)
+	if sim.departures_delayed > 0:
+		warnings.append("Salidas retenidas en terminal por cantón ocupado: %d." % sim.departures_delayed)
 	warning_label.text = "⚠ " + " ".join(warnings) if not warnings.is_empty() else ""
 	warning_label.visible = not warnings.is_empty()
 

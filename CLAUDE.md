@@ -31,6 +31,9 @@ Convenciones de **Movilidad GDL** (Godot 4.4, GDScript). Lee también
 - `src/core/simulation/` debe ser **determinista**: tiempo en ms enteros,
   pasos fijos de 100 ms, sin `randf()` ni dependencias del reloj real. La
   presentación sólo lee el estado.
+- Doble vía: cada sentido circula por una vía real (`RailLine`,
+  `RunningTrack`); la lógica de marcha usa la coordenada `x` del sentido.
+  Ningún cambio puede dejar `RailSimulation.block_conflicts` por encima de 0.
 - `src/presentation/` dibuja y recoge la entrada; la UI se construye en
   código. `MapView` y `Hud` sólo se comunican mediante señales conectadas en
   `src/app/main.gd`.
@@ -60,6 +63,9 @@ godot --headless --path . -s res://tests/run_tests.gd -- --filter=rail
 - Los `Packed*Array` guardados en un `Dictionary` se copian al leerlos:
   después de `append`, vuelve a asignarlos al diccionario.
 - No nombres métodos `_set` o `_get`: son virtuales de `Object`.
+- `signal` es palabra reservada: no la uses como nombre de variable.
+- Un `Packed*Array` pasado a una función se modifica en una copia: para
+  tablas que se actualizan desde otras funciones usa `Array`.
 - La inferencia `:=` falla con valores `Variant` (p. ej. propiedades de un
   `Node` sin tipo): declara el tipo explícitamente.
 - El renderizador es GL Compatibility: no hay MSAA 2D.

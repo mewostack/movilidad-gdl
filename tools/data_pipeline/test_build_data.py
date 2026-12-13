@@ -70,3 +70,36 @@ class TrackGraphTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DoubleTrackTest(unittest.TestCase):
+    """Separación de una doble vía con un escape (cambio de vía) en dos ejes."""
+
+    @staticmethod
+    def _seg(seg_id, coords, a, b):
+        return {"id": seg_id, "geometry": LineString(coords).wkb,
+                "connectors": [{"connector_id": a, "at": 0.0}, {"connector_id": b, "at": 1.0}],
+                "rail_flags": None, "level_rules": None}
+
+    def test_side_of(self):
+        from shapely.geometry import Point
+        north = (0.0, 1.0)
+        self.assertEqual(bd.side_of(Point(-2, 0), Point(2, 0), north), "izquierda")
+        self.assertEqual(bd.side_of(Point(2, 0), Point(-2, 0), north), "derecha")
+
+    def test_two_disjoint_paths_avoid_the_crossover(self):
+        # Dos vías paralelas (oeste W*, este E*) unidas por un escape W1-E2.
+        lon_w, lon_e = -103.35000, -103.34996   # ≈ 4 m de separación
+        lat = [20.700, 20.701, 20.702, 20.703]
+        g = bd.TrackGraph()
+        for i in range(3):
+            g.add_segment(self._seg(f"w{i}", [(lon_w, lat[i]), (lon_w, lat[i + 1])], f"W{i}", f"W{i + 1}"))
+            g.add_segment(self._seg(f"e{i}", [(lon_e, lat[i]), (lon_e, lat[i + 1])], f"E{i}", f"E{i + 1}"))
+        g.add_segment(self._seg("x", [(lon_w, lat[1]), (lon_e, lat[2])], "W1", "E2"))
+        paths = bd.two_disjoint_paths(g, ["W0", "E0"], ["W3", "E3"])
+        self.assertEqual(len(paths), 2)
+        for path, lon in zip(paths, (lon_w, lon_e)):
+            coords = [c for _, ls in path for c in ls.coords]
+            self.assertTrue(all(abs(c[0] - lon) < 1e-9 for c in coords), "cada camino sigue su vía")
+            self.assertAlmostEqual(coords[0][1], lat[0])
+            self.assertAlmostEqual(coords[-1][1], lat[-1])

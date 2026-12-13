@@ -11,6 +11,7 @@ signal zoom_out_requested
 signal home_requested
 signal layout_changed
 signal center_train_requested(train_id: String)
+signal hold_train_requested(train_id: String)
 signal play_requested
 signal pause_requested
 signal restart_requested
@@ -63,6 +64,7 @@ func _ready() -> void:
 	info_panel.center_requested.connect(func(id: String) -> void: center_station_requested.emit(id))
 	info_panel.overview_requested.connect(func() -> void: overview_requested.emit())
 	info_panel.center_train_requested.connect(func(id: String) -> void: center_train_requested.emit(id))
+	info_panel.hold_train_requested.connect(func(id: String) -> void: hold_train_requested.emit(id))
 	root.add_child(info_panel)
 
 	var right_of_map := -(StationInfoPanel.WIDTH + 2.0 * MARGIN)
@@ -132,8 +134,8 @@ func show_clock(clock: SimulationClock) -> void:
 	time_controls.show_clock(clock)
 
 
-func open_config_dialog(track: LineTrack, config: OperationsConfig) -> void:
-	config_dialog.open(track, config)
+func open_config_dialog(rail: RailLine, config: OperationsConfig) -> void:
+	config_dialog.open(rail, config)
 
 
 func set_pointer_lon_lat(lon_lat: Vector2) -> void:

@@ -6,8 +6,11 @@ extends RefCounted
 ##
 ## La flota se define por composición: cuántos trenes hay de cada número de
 ## vagones (p. ej. 10 trenes de 2 vagones y 6 de 3).
+##
+## La infraestructura de operación (vía de cada sentido, límites de velocidad
+## y cantones de bloqueo) también se ajusta aquí: ver docs/OPERATIONS.md.
 
-const SCHEMA_VERSION := 2
+const SCHEMA_VERSION := 3
 
 ## Claves numéricas y sus límites [mínimo, máximo] de validación.
 const NUMERIC_LIMITS := {
@@ -20,8 +23,16 @@ const NUMERIC_LIMITS := {
 	"terminal_layover_s": [0, 1800],
 	"max_cars_per_train": [1, 10],
 	"car_length_m": [5, 60],
+	"lateral_acceleration_mps2": [0.3, 1.5],
+	"max_block_length_m": [100, 5000],
 }
-const INTEGER_KEYS := ["headway_s", "dwell_time_s", "terminal_layover_s", "max_cars_per_train"]
+const INTEGER_KEYS := ["headway_s", "dwell_time_s", "terminal_layover_s", "max_cars_per_train", "max_block_length_m"]
+## Vía por la que circulan los trenes, mirando en su sentido de marcha.
+const RUNNING_SIDE_KEY := "running_side"
+const RUNNING_SIDES := ["derecha", "izquierda"]
+## Límites de velocidad por tramo entre dos estaciones: [{from, to, max_speed_kmh}].
+const SECTION_LIMITS_KEY := "section_speed_limits"
+const SECTION_LIMIT_KMH := [5, 120]
 const CLOCK_KEYS := ["service_start", "service_end"]
 const COMPOSITION_KEY := "fleet_composition"
 ## Límites del total de trenes de la flota.
@@ -45,6 +56,17 @@ var car_length_m: float
 var trains_by_cars: Dictionary = {}
 ## Total de trenes de la flota (derivado de la composición).
 var fleet_size: int = 0
+## "derecha" o "izquierda": lado de la doble vía por el que circula cada
+## sentido, mirando en su sentido de marcha.
+var running_side: String = "derecha"
+## Aceleración lateral admisible en curva (m/s²): fija el límite de
+## velocidad de cada curva, v = √(a·R).
+var lateral_acceleration_mps2: float = 0.8
+## Longitud máxima de un cantón de bloqueo (m).
+var max_block_length_m: int = 500
+## Límites de velocidad por tramo: [{from, to, max_speed_kmh}] con
+## identificadores de estación; se aplican en ambas vías.
+var section_speed_limits: Array = []
 
 
 func headway_ms() -> int:
@@ -115,6 +137,10 @@ func to_values() -> Dictionary:
 		"terminal_layover_s": terminal_layover_s,
 		"max_cars_per_train": max_cars_per_train,
 		"car_length_m": car_length_m,
+		RUNNING_SIDE_KEY: running_side,
+		"lateral_acceleration_mps2": lateral_acceleration_mps2,
+		"max_block_length_m": max_block_length_m,
+		SECTION_LIMITS_KEY: section_speed_limits.duplicate(true),
 	}
 
 
@@ -131,6 +157,12 @@ func apply_values(values: Dictionary) -> void:
 	terminal_layover_s = int(values["terminal_layover_s"])
 	max_cars_per_train = int(values["max_cars_per_train"])
 	car_length_m = float(values["car_length_m"])
+	running_side = values[RUNNING_SIDE_KEY]
+	lateral_acceleration_mps2 = float(values["lateral_acceleration_mps2"])
+	max_block_length_m = int(values["max_block_length_m"])
+	section_speed_limits = []
+	for entry: Dictionary in values[SECTION_LIMITS_KEY]:
+		section_speed_limits.append({"from": entry["from"], "to": entry["to"], "max_speed_kmh": float(entry["max_speed_kmh"])})
 	trains_by_cars = {}
 	fleet_size = 0
 	for entry: Dictionary in values[COMPOSITION_KEY]:
@@ -156,6 +188,9 @@ static func validate_values(values: Dictionary) -> PackedStringArray:
 		var lim: Array = NUMERIC_LIMITS[key]
 		if float(v) < lim[0] or float(v) > lim[1]:
 			errors.append("'%s' = %s fuera de rango [%s, %s]" % [key, v, lim[0], lim[1]])
+	if not RUNNING_SIDES.has(values.get(RUNNING_SIDE_KEY)):
+		errors.append("'%s' debe ser uno de: %s" % [RUNNING_SIDE_KEY, ", ".join(RUNNING_SIDES)])
+	errors.append_array(_validate_section_limits(values.get(SECTION_LIMITS_KEY)))
 	if errors.is_empty():
 		errors.append_array(_validate_composition(values.get(COMPOSITION_KEY), int(values["max_cars_per_train"])))
 	if errors.is_empty():
@@ -196,6 +231,29 @@ static func _validate_composition(comp: Variant, max_cars: int) -> PackedStringA
 	return errors
 
 
+static func _validate_section_limits(limits: Variant) -> PackedStringArray:
+	var errors := PackedStringArray()
+	if typeof(limits) != TYPE_ARRAY:
+		errors.append("'%s' debe ser una lista de {from, to, max_speed_kmh}" % SECTION_LIMITS_KEY)
+		return errors
+	for i in (limits as Array).size():
+		var entry: Variant = limits[i]
+		var ctx := "%s[%d]" % [SECTION_LIMITS_KEY, i]
+		if typeof(entry) != TYPE_DICTIONARY:
+			errors.append("%s debe ser un objeto {from, to, max_speed_kmh}" % ctx)
+			continue
+		var from: Variant = entry.get("from")
+		var to: Variant = entry.get("to")
+		if typeof(from) != TYPE_STRING or typeof(to) != TYPE_STRING or (from as String).is_empty() or (to as String).is_empty():
+			errors.append("%s: 'from' y 'to' deben ser identificadores de estación" % ctx)
+		elif from == to:
+			errors.append("%s: el tramo debe unir dos estaciones distintas" % ctx)
+		var v: Variant = entry.get("max_speed_kmh")
+		if not ValidationHelpers.is_number(v) or float(v) < SECTION_LIMIT_KMH[0] or float(v) > SECTION_LIMIT_KMH[1]:
+			errors.append("%s: 'max_speed_kmh' debe estar entre %d y %d" % [ctx, SECTION_LIMIT_KMH[0], SECTION_LIMIT_KMH[1]])
+	return errors
+
+
 ## Valida el documento JSON completo (estructura + valores).
 static func validate_document(doc: Variant) -> PackedStringArray:
 	var errors := PackedStringArray()
@@ -215,7 +273,7 @@ static func validate_document(doc: Variant) -> PackedStringArray:
 	if not ValidationHelpers.require_dict(doc, "parameters", ctx, errors):
 		return errors
 	var params: Dictionary = doc["parameters"]
-	for key in CLOCK_KEYS + NUMERIC_LIMITS.keys() + [COMPOSITION_KEY]:
+	for key in CLOCK_KEYS + NUMERIC_LIMITS.keys() + [COMPOSITION_KEY, RUNNING_SIDE_KEY, SECTION_LIMITS_KEY]:
 		if not params.has(key):
 			errors.append("%s: falta parameters.%s" % [ctx, key])
 	if errors.is_empty():

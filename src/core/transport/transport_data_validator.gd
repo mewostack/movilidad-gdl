@@ -12,6 +12,10 @@ const SUPPORTED_SCHEMA_VERSION := 1
 const MAX_STATION_TO_ROUTE_M := 100.0
 ## Tolerancia para considerar que dos tramos consecutivos están unidos (~0.1 m).
 const CONTINUITY_TOLERANCE_DEG := 0.000001
+## Distancia máxima entre el punto de parada de una estación y su vía.
+const MAX_STOP_TO_TRACK_M := 1.0
+## Número de vías de una línea de doble vía.
+const DOUBLE_TRACK_COUNT := 2
 
 
 static func validate_network_index(doc: Variant) -> PackedStringArray:
@@ -54,6 +58,7 @@ static func validate_line_document(doc: Variant, bounds: GeoBounds) -> PackedStr
 	var route_ok := _validate_route(doc, bounds, errors)
 	if stations_ok and route_ok:
 		_validate_stations_on_route(doc, errors)
+		_validate_tracks(doc, bounds, errors)
 	return errors
 
 
@@ -142,13 +147,97 @@ static func _validate_route(doc: Dictionary, bounds: GeoBounds, errors: PackedSt
 				break
 	if errors.size() > start_errors:
 		return false
-	# Continuidad: cada tramo empieza donde terminó el anterior.
+	_validate_continuity(sections, "route.sections", "el trazado no es continuo", errors)
+	return errors.size() == start_errors
+
+
+## Continuidad: cada tramo empieza donde terminó el anterior.
+static func _validate_continuity(sections: Array, ctx: String, message: String, errors: PackedStringArray) -> void:
 	for i in range(1, sections.size()):
 		var prev_end: Array = sections[i - 1]["coordinates"][-1]
 		var start: Array = sections[i]["coordinates"][0]
 		if absf(prev_end[0] - start[0]) > CONTINUITY_TOLERANCE_DEG or absf(prev_end[1] - start[1]) > CONTINUITY_TOLERANCE_DEG:
-			errors.append("route.sections[%d]: el trazado no es continuo (hueco tras el tramo %d)" % [i, i - 1])
+			errors.append("%s[%d]: %s (hueco tras el tramo %d)" % [ctx, i, message, i - 1])
+
+
+static func _validate_sections(sections: Variant, ctx: String, bounds: GeoBounds, errors: PackedStringArray) -> bool:
+	var start_errors := errors.size()
+	if typeof(sections) != TYPE_ARRAY or (sections as Array).is_empty():
+		errors.append("%s: debe ser una lista no vacía de tramos" % ctx)
+		return false
+	for i in (sections as Array).size():
+		var sec: Variant = sections[i]
+		var sctx := "%s[%d]" % [ctx, i]
+		if typeof(sec) != TYPE_DICTIONARY:
+			errors.append("%s: debe ser un objeto" % sctx)
+			continue
+		ValidationHelpers.require_enum(sec, "level", TransportVocabulary.ROUTE_LEVELS.keys(), sctx, errors)
+		if not ValidationHelpers.require_array(sec, "coordinates", sctx, errors, 2):
+			continue
+		for pair in sec["coordinates"]:
+			if not ValidationHelpers.validate_lon_lat_pair(pair, bounds, sctx, errors):
+				break
+	if errors.size() > start_errors:
+		return false
+	_validate_continuity(sections, ctx, "la vía no es continua", errors)
 	return errors.size() == start_errors
+
+
+## Vías físicas (opcionales): si existen deben ser exactamente dos, una a
+## cada lado, con un punto de parada por estación en el mismo orden y a
+## menos de MAX_STOP_TO_TRACK_M de su vía.
+static func _validate_tracks(doc: Dictionary, bounds: GeoBounds, errors: PackedStringArray) -> void:
+	var route: Dictionary = doc["route"]
+	if not route.has("tracks"):
+		return
+	if typeof(route["tracks"]) != TYPE_ARRAY or (route["tracks"] as Array).size() != DOUBLE_TRACK_COUNT:
+		errors.append("route.tracks: debe contener exactamente %d vías" % DOUBLE_TRACK_COUNT)
+		return
+	var stations: Array = doc["stations"]
+	var ids := {}
+	var sides := {}
+	for i in (route["tracks"] as Array).size():
+		var tr: Variant = route["tracks"][i]
+		var ctx := "route.tracks[%d]" % i
+		if typeof(tr) != TYPE_DICTIONARY:
+			errors.append("%s: debe ser un objeto" % ctx)
+			continue
+		if ValidationHelpers.require_string(tr, "id", ctx, errors):
+			if ids.has(tr["id"]):
+				errors.append("%s: vía '%s' duplicada" % [ctx, tr["id"]])
+			ids[tr["id"]] = true
+			ctx = "Vía '%s'" % tr["id"]
+		if ValidationHelpers.require_enum(tr, "side", TrackGeometry.SIDES, ctx, errors):
+			if sides.has(tr["side"]):
+				errors.append("%s: ya hay una vía a la %s" % [ctx, tr["side"]])
+			sides[tr["side"]] = true
+		if tr.has("length_m") and not ValidationHelpers.is_number(tr["length_m"]):
+			errors.append("%s: 'length_m' debe ser un número" % ctx)
+		var sections_ok := _validate_sections(tr.get("sections"), ctx + ".sections", bounds, errors)
+		if not ValidationHelpers.require_array(tr, "stops", ctx, errors):
+			continue
+		var stops: Array = tr["stops"]
+		if stops.size() != stations.size():
+			errors.append("%s: tiene %d paradas para %d estaciones" % [ctx, stops.size(), stations.size()])
+			continue
+		for k in stops.size():
+			var stop: Variant = stops[k]
+			var sctx := "%s, parada %d" % [ctx, k + 1]
+			if typeof(stop) != TYPE_DICTIONARY:
+				errors.append("%s: debe ser un objeto" % sctx)
+				continue
+			if ValidationHelpers.require_string(stop, "station_id", sctx, errors) and stop["station_id"] != stations[k]["id"]:
+				errors.append("%s: es de '%s', se esperaba '%s' (mismo orden que las estaciones)" % [sctx, stop["station_id"], stations[k]["id"]])
+			var lat_ok := ValidationHelpers.require_number(stop, "lat", sctx, errors)
+			var lon_ok := ValidationHelpers.require_number(stop, "lon", sctx, errors)
+			if not (lat_ok and lon_ok):
+				continue
+			if not bounds.contains(stop["lon"], stop["lat"]):
+				errors.append("%s: coordenadas fuera del área %s" % [sctx, bounds])
+			elif sections_ok:
+				var d := distance_to_route_m(stop["lon"], stop["lat"], tr["sections"])
+				if d > MAX_STOP_TO_TRACK_M:
+					errors.append("%s: está a %.1f m de su vía (máximo %.1f m)" % [sctx, d, MAX_STOP_TO_TRACK_M])
 
 
 static func _validate_stations_on_route(doc: Dictionary, errors: PackedStringArray) -> void:

@@ -9,6 +9,7 @@ signal station_requested(station_id: String)
 signal center_requested(station_id: String)
 signal overview_requested
 signal center_train_requested(train_id: String)
+signal hold_train_requested(train_id: String)
 
 const WIDTH := 340.0
 
@@ -48,6 +49,7 @@ func setup(network: TransportNetwork) -> void:
 	train_view = TrainInfoView.new()
 	train_view.back_requested.connect(func() -> void: overview_requested.emit())
 	train_view.follow_requested.connect(func(id: String) -> void: center_train_requested.emit(id))
+	train_view.hold_requested.connect(func(id: String) -> void: hold_train_requested.emit(id))
 	_content.add_child(train_view)
 	show_overview()
 

@@ -116,15 +116,17 @@ func test_trains_are_drawn_on_track_in_both_directions() -> void:
 			continue
 		visible += 1
 		assert_not_null(pos, "%s visible tiene posición" % u.id)
-		# Con alpha = 0 se dibuja en la posición del inicio del paso, desplazado
-		# unos píxeles a la derecha del sentido de marcha (fuera de la vía).
-		var on_track := sim.track.point_at(u.previous_chainage_m)
+		# Con alpha = 0 se dibuja en la posición del inicio del paso, sobre su
+		# vía real (centrado detrás del frente) y desplazado hacia el exterior
+		# lo que indique el zoom.
+		var at := sim.rail.display_position(u, u.previous_chainage_m)
+		var track: LineTrack = sim.rail.tracks[at["track"]]
+		var center := clampf(at["chainage"] - u.direction * u.cars * sim.config.car_length_m * 0.5, 0.0, track.length_m)
 		var px: float = 1.0 / main.map_view.camera.zoom_level()
-		var dist := (pos as Vector2).distance_to(on_track)
-		if u.state == TrainUnit.State.LAYOVER:
-			assert_true(dist > MapStyle.TRAIN_SIDE_OFFSET_PX * px, "%s en regulación fuera del carril de servicio" % u.id)
-		else:
-			assert_almost_eq(dist, MapStyle.TRAIN_SIDE_OFFSET_PX * px, 0.01 * px, "%s junto a la vía" % u.id)
+		var dist := (pos as Vector2).distance_to(track.point_at(center))
+		assert_almost_eq(dist, layer.outward_offset(px), 0.01 * px + 1e-3, "%s sobre su vía" % u.id)
+		if u.is_in_trip() and at["track"] == u.track_index:
+			assert_eq(u.track_index, sim.rail.track_index_for(u.direction), "%s en la vía de su sentido" % u.id)
 	assert_true(visible > 0, "hay trenes visibles a las 07:00")
 	assert_not_null(_first_unit(LineTrack.FORWARD, TrainUnit.State.RUNNING), "trenes hacia Periférico Sur")
 	assert_not_null(_first_unit(LineTrack.BACKWARD, TrainUnit.State.RUNNING), "trenes hacia Auditorio")
@@ -147,7 +149,7 @@ func test_click_on_train_selects_it_and_shows_live_data() -> void:
 	assert_eq(view.title_label.text, "Tren %s" % unit.id)
 	assert_eq(view.fields["direction"].text, "Hacia Periférico Sur")
 	assert_eq(view.fields["trip"].text, unit.trip_id)
-	var names: PackedStringArray = main.simulation.track.station_names
+	var names: PackedStringArray = main.simulation.rail.station_names
 	assert_eq(view.fields["next"].text, names[unit.next_station_index])
 
 	# Datos en vivo: al avanzar la simulación cambia la información del panel.
@@ -253,7 +255,7 @@ func test_config_dialog_applies_and_persists_overrides() -> void:
 func test_config_dialog_rejects_invalid_values() -> void:
 	await _frames()
 	var dialog: ServiceConfigDialog = main.hud.config_dialog
-	main.hud.open_config_dialog(main.simulation.track, main.simulation.config)
+	main.hud.open_config_dialog(main.simulation.rail, main.simulation.config)
 	dialog.set_value("operating_speed_kmh", 90)  # mayor que la máxima (70)
 	assert_true(dialog.apply_button.disabled, "no se puede aplicar un valor inválido")
 	assert_ne(dialog.error_label.text, "")
@@ -262,6 +264,41 @@ func test_config_dialog_rejects_invalid_values() -> void:
 		dialog.set_value("cars_%d" % cars, 0)
 	assert_true(dialog.apply_button.disabled, "la flota no puede quedar vacía")
 	assert_true(dialog.error_label.text.contains("entre 1 y 60"))
+
+
+func test_hold_button_stops_train_and_followers_see_signals() -> void:
+	await _frames()
+	await _advance_to(TestData.hms(6, 0, 0))
+	var unit := _first_unit(LineTrack.FORWARD, TrainUnit.State.RUNNING)
+	main.select_train(unit.id)
+	await _frames(1)
+	var view: TrainInfoView = main.hud.info_panel.train_view
+	assert_false(view.hold_button.disabled, "un tren en viaje se puede retener")
+	assert_true(view.fields["limit"].text.ends_with(")"), "muestra el límite vigente")
+	assert_true(view.fields["track"].text.begins_with("V"), "muestra su vía")
+	view.hold_button.pressed.emit()
+	await _frames(1)
+	assert_true(unit.incident_remaining_s > 0.0)
+	assert_true(view.fields["state"].text.begins_with("Retenido por incidencia"))
+	await _advance_to(main.simulation.clock.time_ms + 100_000)
+	assert_eq(unit.speed_mps, 0.0, "detenido por la incidencia")
+	var panel: OperationsPanel = main.hud.operations_panel
+	assert_ne(panel.values["blocks"].text, "—")
+	assert_ne(panel.values["limits"].text, "—")
+
+
+func test_config_dialog_changes_running_side_and_blocks() -> void:
+	await _frames()
+	var dialog: ServiceConfigDialog = main.hud.config_dialog
+	main.hud.open_config_dialog(main.simulation.rail, main.simulation.config)
+	dialog.set_value("max_block_length_m", 300)
+	var values := dialog.current_values()
+	assert_eq(values["max_block_length_m"], 300)
+	assert_eq(values[OperationsConfig.RUNNING_SIDE_KEY], "derecha")
+	assert_true(dialog.summary_label.text.contains("hacia Periférico Sur"))
+	assert_no_errors(main.apply_operations_values(values))
+	assert_eq(main.simulation.config.max_block_length_m, 300)
+	assert_true(main.simulation.rail.running(LineTrack.FORWARD).block_count() > 43)
 
 
 func test_insufficient_fleet_is_reported_to_player() -> void:

@@ -87,7 +87,7 @@ func test_movement_in_both_directions_follows_track() -> void:
 	for i in 180:  # 30 minutos, muestreo cada 10 s
 		sim.run_until(sim.clock.time_ms + 10000)
 		for u in sim.fleet.units:
-			assert_between(u.chainage_m, 0.0, sim.track.length_m, "%s dentro de la vía" % u.id)
+			assert_between(u.chainage_m, 0.0, sim.rail.tracks[u.track_index].length_m, "%s dentro de la vía" % u.id)
 			if not u.is_in_trip():
 				last.erase(u.id)
 				continue
@@ -116,7 +116,7 @@ func _check_full_trip(direction: int) -> void:
 	assert_ne(unit_id, "")
 	var arrivals := _events(sim, RailSimulation.EVENT_ARRIVAL, unit_id)
 	var expected: Array[int] = []
-	var idx := sim.track.origin_index(direction) + direction
+	var idx := sim.rail.origin_index(direction) + direction
 	while idx >= 0 and idx < 20:
 		expected.append(idx)
 		idx += direction
@@ -129,7 +129,7 @@ func _check_full_trip(direction: int) -> void:
 	assert_eq(station_departures.size(), 18, "18 estaciones intermedias")
 	for i in 18:
 		assert_eq(station_departures[i]["station"], arrivals[i]["station"])
-		assert_eq(station_departures[i]["time_ms"] - arrivals[i]["time_ms"], 25000, "permanencia en %s" % sim.track.station_names[arrivals[i]["station"]])
+		assert_eq(station_departures[i]["time_ms"] - arrivals[i]["time_ms"], 25000, "permanencia en %s" % sim.rail.station_names[arrivals[i]["station"]])
 
 
 func test_full_trip_forward_stops_at_every_station() -> void:
@@ -150,7 +150,8 @@ func test_dwelling_train_is_stopped_at_station() -> void:
 			if u.state == TrainUnit.State.DWELLING:
 				seen += 1
 				assert_eq(u.speed_mps, 0.0)
-				assert_eq(u.chainage_m, sim.track.station_chainage[u.station_index])
+				assert_eq(u.chainage_m, sim.rail.tracks[u.track_index].station_chainage[u.station_index])
+				assert_eq(u.track_index, sim.rail.track_index_for(u.direction), "en la vía de su sentido")
 	assert_true(seen > 0, "se observaron trenes detenidos en estación")
 
 
@@ -182,7 +183,7 @@ func test_layover_then_available() -> void:
 	var sim := TestData.line_1_simulation()
 	# La unidad que cubre la primera salida desde Auditorio.
 	var unit := sim.fleet.take_available(0, FWD)
-	sim.run_until(TestData.hms(5, 0) + int(sim.one_way_time_s() * 1000) + 1000)
+	sim.run_until(TestData.hms(5, 0) + int(sim.one_way_time_s(FWD) * 1000) + 1000)
 	assert_eq(unit.state, TrainUnit.State.LAYOVER)
 	assert_eq(unit.station_index, 19)
 	sim.run_until(sim.clock.time_ms + 240000)
@@ -219,9 +220,11 @@ func test_departures_happen_at_scheduled_times() -> void:
 
 func test_required_units_formula() -> void:
 	var sim := TestData.line_1_simulation()
-	var t := sim.one_way_time_s()
-	assert_between(t, 1800.0, 2200.0, "viaje de ~33 min con los parámetros predeterminados")
-	assert_eq(sim.required_units(), 2 * int(ceil((t + 240.0) / 360.0)))
+	var t_fwd := sim.one_way_time_s(FWD)
+	var t_bwd := sim.one_way_time_s(BWD)
+	assert_between(t_fwd, 1800.0, 2200.0, "viaje de ~34 min con los parámetros predeterminados")
+	assert_between(t_bwd, 1800.0, 2200.0)
+	assert_eq(sim.required_units(), int(ceil((t_fwd + 240.0) / 360.0)) + int(ceil((t_bwd + 240.0) / 360.0)))
 	assert_true(sim.is_fleet_sufficient())
 
 

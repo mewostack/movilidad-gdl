@@ -3,18 +3,28 @@
 Simulador de gestión del transporte público de la **Zona Metropolitana de
 Guadalajara** (Jalisco, México), desarrollado con Godot 4.
 
-> **Versión 0.2.0 — prototipo.** Mapa de la ZMG y operación de la Línea 1
-> de Mi Tren (Auditorio ↔ Periférico Sur): trenes en ambos sentidos,
-> horarios, frecuencias y gestión de la flota. Aún no hay pasajeros ni
+> **Versión 0.2.1 — prototipo.** Mapa de la ZMG y operación de la Línea 1
+> de Mi Tren (Auditorio ↔ Periférico Sur): trenes en ambos sentidos sobre
+> las dos vías reales, horarios, frecuencias, gestión de la flota, límites
+> de velocidad y señalización de bloqueo. Aún no hay pasajeros ni
 > economía (versiones 0.3 en adelante, ver [docs/ROADMAP.md](docs/ROADMAP.md)).
 
 ![Operación de la Línea 1](docs/screenshots/01_operacion_vista_general.png)
 
 ## Qué incluye la versión 0.2
 
-- **Trenes** que circulan por el trazado real de la Línea 1 en **ambos
-  sentidos**, se detienen en cada estación durante el tiempo de parada,
-  regulan en la terminal, invierten el sentido y regresan.
+- **Trenes** que circulan por la **doble vía real** de la Línea 1 (dos ejes
+  de OpenStreetMap, uno por sentido), se detienen en cada estación durante
+  el tiempo de parada, regulan en un andén de la terminal, invierten el
+  sentido y regresan.
+- **Límites de velocidad** en las curvas (calculados del radio de la vía
+  real) y por tramos configurables: los trenes frenan antes y los respetan
+  con toda su longitud.
+- **Señalización de bloqueo fijo**: cantones con señales; un tren se
+  detiene ante la señal de un cantón ocupado y nunca comparte cantón con
+  otro. Terminales con dos andenes y cochera. Desde la ficha de un tren se
+  puede **retenerlo dos minutos** (incidencia) y ver cómo se detienen los
+  que lo siguen.
 - **Programación automática de salidas** desde ambas terminales según inicio,
   fin e intervalo, con una **flota limitada**: nunca se crean trenes extra.
   Si la flota no alcanza, el juego lo avisa y cuenta las salidas no
@@ -29,8 +39,9 @@ Guadalajara** (Jalisco, México), desarrollado con Godot 4.
   disponibles; frecuencia configurada, intervalo promedio observado, salidas
   realizadas y unidades necesarias.
 - **Selección de trenes** (clic en el mapa) con datos en vivo: identificador,
-  sentido, composición, estado, estaciones anterior y siguiente, velocidad,
-  llegada estimada, viaje y origen → destino.
+  sentido, composición, estado (incluido «Detenido en señal»), vía,
+  estaciones anterior y siguiente, velocidad, límite vigente, llegada
+  estimada, viaje y origen → destino.
 - **Configurar servicio**: horario, intervalo, trenes por número de vagones,
   velocidad máxima y operativa, tiempo de parada y regulación, con el
   cálculo en vivo de los trenes necesarios.
@@ -43,9 +54,13 @@ Guadalajara** (Jalisco, México), desarrollado con Godot 4.
 |---|---|
 | ![Estación Juárez](docs/screenshots/04_estacion_juarez.png) | ![Configurar servicio](docs/screenshots/05_configurar_servicio.png) |
 
-| Tren de 3 vagones (detalle) |
+| Tren de 3 vagones sobre su vía (detalle) | Doble vía en Periférico Sur |
+|---|---|
+| ![Detalle de vagones](docs/screenshots/06_detalle_vagones.png) | ![Doble vía en la terminal](docs/screenshots/07_doble_via_terminal.png) |
+
+| Incidencia: tren detenido en señal |
 |---|
-| ![Detalle de vagones](docs/screenshots/06_detalle_vagones.png) |
+| ![Detenido en señal](docs/screenshots/08_detenido_en_senal.png) |
 
 ## Incluido desde la versión 0.1
 

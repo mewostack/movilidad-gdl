@@ -12,6 +12,9 @@ var route_length_m: float
 ## Ordenadas por `Station.order`.
 var stations: Array[Station] = []
 var sections: Array[RouteSection] = []
+## Vías físicas (doble vía), en el orden del documento. Vacío si la línea no
+## tiene vías detalladas.
+var tracks: Array[TrackGeometry] = []
 var source: Dictionary
 
 
@@ -33,6 +36,8 @@ static func from_document(doc: Dictionary) -> TransitLine:
 	line.stations.sort_custom(func(a: Station, b: Station) -> bool: return a.order < b.order)
 	for sec in doc["route"]["sections"]:
 		line.sections.append(RouteSection.from_dict(sec))
+	for tr in doc["route"].get("tracks", []):
+		line.tracks.append(TrackGeometry.from_dict(tr))
 	return line
 
 
@@ -46,6 +51,14 @@ func first_station() -> Station:
 
 func last_station() -> Station:
 	return stations[-1] if not stations.is_empty() else null
+
+
+## Vía situada en `side` (TrackGeometry.SIDE_*), o null.
+func track_on_side(side: String) -> TrackGeometry:
+	for t in tracks:
+		if t.side == side:
+			return t
+	return null
 
 
 ## Niveles presentes en el trazado (para construir la leyenda).

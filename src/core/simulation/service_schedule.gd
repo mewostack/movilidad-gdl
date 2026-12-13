@@ -32,11 +32,11 @@ static func departure_times(start_ms: int, end_ms: int, headway_ms: int) -> Pack
 
 
 ## Salidas de ambos sentidos ordenadas por hora (y sentido +1 primero).
-static func build(line_id: String, track: LineTrack, config: OperationsConfig) -> Array[Departure]:
+static func build(line_id: String, rail: RailLine, config: OperationsConfig) -> Array[Departure]:
 	var out: Array[Departure] = []
 	var times := departure_times(config.service_start_ms, config.service_end_ms, config.headway_ms())
 	for i in times.size():
 		for direction in [LineTrack.FORWARD, LineTrack.BACKWARD]:
 			var tag := "A" if direction == LineTrack.FORWARD else "B"
-			out.append(Departure.new(times[i], direction, track.origin_index(direction), "%s-%s%03d" % [line_id, tag, i + 1]))
+			out.append(Departure.new(times[i], direction, rail.origin_index(direction), "%s-%s%03d" % [line_id, tag, i + 1]))
 	return out

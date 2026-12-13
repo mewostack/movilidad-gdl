@@ -80,8 +80,8 @@ func set_selected_station(station_id: String) -> void:
 	station_layer.set_selected(station_id)
 
 
-func setup_trains(track: LineTrack, car_length_m: float) -> void:
-	train_layer.setup(track, car_length_m)
+func setup_trains(rail: RailLine, car_length_m: float) -> void:
+	train_layer.setup(rail, car_length_m)
 
 
 func update_trains(units: Array[TrainUnit], alpha: float) -> void:

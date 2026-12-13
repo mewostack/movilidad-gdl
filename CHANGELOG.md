@@ -1,5 +1,60 @@
 # Changelog
 
+## [0.2.1] — 2026-12-13
+
+Doble vía real, límites de velocidad y señalización de bloqueo de la
+Línea 1 (pendientes técnicos de 0.2 antes de empezar 0.3).
+
+### Añadido
+- **Doble vía con dos ejes reales**: el pipeline extrae de OSM las dos vías
+  de la Línea 1 (`route.tracks`: V1 a la derecha y V2 a la izquierda, mirando
+  hacia Periférico Sur) como los dos caminos sin tramos comunes de longitud
+  mínima entre las terminales, con el punto de parada de cada estación en
+  cada vía. El validador comprueba las dos vías y sus paradas.
+- Cada sentido circula por su vía (`running_side`: por la derecha o por la
+  izquierda, configurable). En el mapa los trenes van sobre su vía; con zoom
+  alto se dibujan las dos vías.
+- **Límites de velocidad por tramo**: por curvatura de la vía real
+  (v = √(a·R), con aceleración lateral configurable) y por tramos entre
+  estaciones configurables en JSON. Los trenes frenan antes de cada
+  restricción y la respetan con toda su longitud.
+- **Señalización de bloqueo fijo**: cantones con señal de salida en cada
+  estación y señales intermedias (longitud máxima configurable). Un tren se
+  detiene 10 m antes de la señal de un cantón ocupado («Detenido en señal»);
+  dos trenes nunca comparten un cantón.
+- **Terminales con dos andenes (uno por vía) y cochera**: el tren reserva
+  andén antes de entrar; si ambos están ocupados por trenes en regulación,
+  espera en la señal de entrada; los trenes listos pasan a cochera para
+  liberar andén. Las salidas esperan si el primer cantón está ocupado.
+- **Incidencias**: *Retener 2 min* en la ficha de un tren en viaje
+  (`RailSimulation.hold_unit`).
+- Interfaz: vía, límite vigente y estado de señal en la ficha del tren;
+  detenidas en señal, andén/cochera, cantones y límites en el panel de
+  operación; sección «Vía y señalización» en *Configurar servicio* con el
+  tiempo de viaje de cada sentido.
+- 39 pruebas nuevas en Godot (166 en total) y 2 en Python (7): vías reales, sentido por
+  vía, validación, perfiles de velocidad, cumplimiento de límites, frenado
+  ante restricciones, disposición de señales, bloqueo con incidencias,
+  salidas retenidas, andenes, cochera, cruce entre andenes y determinismo
+  con incidencias.
+
+### Cambiado
+- `linea_1_operacion.json` pasa a `schema_version` 3 (nuevas claves; los
+  ajustes guardados antes conservan sus valores).
+- Trenes necesarios = ⌈(T₁ + R)/H⌉ + ⌈(T₂ + R)/H⌉, con el tiempo de cada
+  sentido. Con los valores por defecto: 33:41 y 33:39 min, 28.4 km/h, 14
+  trenes.
+- Los trenes se dibujan con el cuerpo detrás de su frente (antes, centrados
+  en él).
+- Al inicio del día dos trenes por terminal esperan en andén (visibles) y el
+  resto en cochera.
+
+### Limitaciones conocidas
+- Los escapes de las terminales no tienen geometría propia: el cambio de vía
+  se dibuja como un salto lateral de pocos metros.
+- No hay vía única temporal ni circulación a contravía.
+- Sin pendientes (OSM no las aporta).
+
 ## [0.2.0] — 2026-12-13
 
 Operación ferroviaria de la Línea 1: trenes, horarios y frecuencias.
@@ -49,12 +104,12 @@ Operación ferroviaria de la Línea 1: trenes, horarios y frecuencias.
 
 ### Limitaciones conocidas
 - **Doble vía simplificada**: un solo eje por línea; los dos sentidos se
-  separan visualmente unos píxeles. No hay cambios de vía.
+  separan visualmente unos píxeles. No hay cambios de vía. *(Resuelto en
+  0.2.1.)*
 - **Sin señalización ni bloqueo de vía**: la separación entre trenes se
-  garantiza porque todos siguen el mismo perfil. Hará falta un sistema de
-  bloqueo cuando existan retrasos o incidencias.
+  garantiza porque todos siguen el mismo perfil. *(Resuelto en 0.2.1.)*
 - **Velocidad uniforme**: no hay límites de velocidad por tramo, curvas ni
-  pendientes.
+  pendientes. *(Límites por curva y por tramo en 0.2.1.)*
 - **Salidas no cubiertas** por falta de unidades se cancelan, no se retrasan.
 - **Sin cocheras ni maniobras nocturnas**: al empezar un día nuevo la flota
   se redistribuye en las terminales. Las unidades no se guardan ni salen de

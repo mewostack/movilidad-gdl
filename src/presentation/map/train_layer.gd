@@ -1,11 +1,15 @@
 class_name TrainLayer
 extends Node2D
-## Dibuja los trenes de la simulación sobre la vía, con posiciones
+## Dibuja los trenes de la simulación sobre su vía real, con posiciones
 ## interpoladas entre pasos fijos para un movimiento fluido. Sólo lee el
 ## estado de la simulación: no contiene lógica ferroviaria.
+##
+## Con poco zoom las dos vías (a unos metros) se confunden en pantalla: cada
+## tren se desplaza hacia el exterior de su vía lo justo para que los dos
+## sentidos se distingan; con zoom alto se dibuja exactamente sobre su vía.
 
 var _zoom := 1.0
-var _track: LineTrack
+var _rail: RailLine
 var _car_length_m := 30.0
 ## id -> {pos, heading, direction, state} de lo dibujado en el último frame.
 var _drawn: Dictionary = {}
@@ -14,8 +18,8 @@ var _hovered_id := ""
 var _selected_id := ""
 
 
-func setup(track: LineTrack, car_length_m: float) -> void:
-	_track = track
+func setup(rail: RailLine, car_length_m: float) -> void:
+	_rail = rail
 	_car_length_m = car_length_m
 	_drawn.clear()
 	_positions.clear()
@@ -52,29 +56,35 @@ func train_at(world_point: Vector2) -> String:
 ## Actualiza las posiciones a partir del estado de la simulación.
 ## `alpha`: fracción del paso en curso para interpolar (0..1).
 func update_from(units: Array[TrainUnit], alpha: float) -> void:
-	if _track == null:
+	if _rail == null:
 		return
 	_drawn.clear()
 	_positions.clear()
 	var px := 1.0 / _zoom
-	var terminal_stack := {}  # índice de estación -> trenes ya dibujados allí parados
+	var outward := outward_offset(px)
 	for u in units:
 		if not u.is_visible_on_track():
 			continue
-		var s := lerpf(u.previous_chainage_m, u.chainage_m, alpha)
-		var heading := _track.tangent_at(s) * u.direction
-		var side := Vector2(-heading.y, heading.x)  # derecha del sentido de marcha (eje Y hacia abajo)
-		var lateral := MapStyle.TRAIN_SIDE_OFFSET_PX
-		if u.state == TrainUnit.State.LAYOVER:
-			# Las unidades en regulación se apilan hacia fuera, dejando libre el
-			# carril del tren que sale de esa terminal en ese momento.
-			var k: int = terminal_stack.get(u.station_index, 0)
-			terminal_stack[u.station_index] = k + 1
-			lateral += (k + 1) * (MapStyle.TRAIN_WIDTH_PX + 3.0)
-		var pos := _track.point_at(s) + side * lateral * px
-		_drawn[u.id] = {"pos": pos, "heading": heading, "direction": u.direction, "cars": u.cars}
+		var front := lerpf(u.previous_chainage_m, u.chainage_m, alpha)
+		var at := _rail.display_position(u, front)
+		var track: LineTrack = _rail.tracks[at["track"]]
+		# El tren se extiende por detrás de su frente.
+		var center := clampf(at["chainage"] - u.direction * u.cars * _car_length_m * 0.5, 0.0, track.length_m)
+		var tangent := track.tangent_at(center)
+		var right := Vector2(-tangent.y, tangent.x)  # derecha mirando hacia la última estación (eje Y hacia abajo)
+		var side := right if track.side == TrackGeometry.SIDE_RIGHT else -right
+		var pos := track.point_at(center) + side * outward
+		_drawn[u.id] = {"pos": pos, "heading": tangent * u.direction, "direction": u.direction, "cars": u.cars}
 		_positions[u.id] = pos
 	queue_redraw()
+
+
+## Desplazamiento (mundo) de cada tren hacia el exterior de su vía: separa
+## los dos sentidos en pantalla con poco zoom y se anula con zoom alto, donde
+## la separación real entre vías ya es visible.
+func outward_offset(px: float) -> float:
+	var fade := clampf((MapStyle.TRACK_DETAIL_MIN_ZOOM - _zoom) / MapStyle.TRACK_DETAIL_MIN_ZOOM * 2.0, 0.0, 1.0)
+	return maxf(MapStyle.TRAIN_SIDE_OFFSET_PX * px - MapStyle.DOUBLE_TRACK_HALF_GAP_M, 0.0) * fade
 
 
 func _draw() -> void:

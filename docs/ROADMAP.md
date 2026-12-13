@@ -6,7 +6,7 @@ anterior. **No se adelantan funcionalidades de versiones posteriores.**
 | Versión | Alcance | Estado |
 |---|---|---|
 | 0.1 | Mapa simplificado de la ZMG y estaciones de la Línea 1 | ✅ Entregada |
-| 0.2 | Trenes, horarios y frecuencias (operación de la Línea 1) | ✅ Entregada, pendiente de aprobación |
+| 0.2 | Trenes, horarios y frecuencias (operación de la Línea 1) | ✅ Entregada (0.2.1: doble vía, límites y señalización), pendiente de aprobación |
 | 0.3 | Simulación de pasajeros y demanda | ⏸ No iniciada (requiere aprobación) |
 | 0.4 | Macrobús y transbordos | Pendiente |
 | 0.5 | Finanzas: ingresos, gastos y mantenimiento | Pendiente |
@@ -35,14 +35,15 @@ anterior. **No se adelantan funcionalidades de versiones posteriores.**
   datos en vivo y diálogo de configuración del servicio.
 - Parámetros fuera del código ([OPERATIONS.md](OPERATIONS.md)).
 
-### Pendiente técnico que conviene resolver antes o durante 0.3
+### 0.2.1 — Pendiente técnico resuelto antes de 0.3
 
-Estos puntos no amplían el alcance de 0.2, pero limitan su fidelidad:
+- ✅ Doble vía modelada como dos ejes reales de OSM, uno por sentido.
+- ✅ Límites de velocidad por tramo (curvas de la vía real y tramos
+  configurables) y señalización de bloqueo fijo con andenes de terminal,
+  cochera, salidas retenidas e incidencias (retención de un tren).
 
-- Modelar la doble vía como dos ejes reales (hoy hay un solo eje con un
-  desplazamiento visual).
-- Límites de velocidad por tramo y señalización/bloqueo de vía, necesarios
-  en cuanto existan retrasos o incidencias.
+Quedan fuera (no forman parte de 0.2): geometría de los escapes, vía única
+temporal y pendientes.
 
 ## 0.3 — Pasajeros y demanda (no iniciada)
 

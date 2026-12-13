@@ -5,12 +5,14 @@ extends VBoxContainer
 
 signal back_requested
 signal follow_requested(train_id: String)
+signal hold_requested(train_id: String)
 
 var title_label: Label
 var subtitle_label: Label
 var fields: Dictionary = {}  # clave -> Label (expuesto para pruebas)
 var _train_id := ""
 var _swatch: ColorRect
+var hold_button: Button
 
 
 func _init() -> void:
@@ -44,8 +46,9 @@ func _init() -> void:
 	grid.add_theme_constant_override("v_separation", 6)
 	add_child(grid)
 	for entry in [
-		["direction", "Sentido"], ["composition", "Composición"], ["state", "Estado"], ["previous", "Estación anterior"],
-		["next", "Próxima estación"], ["speed", "Velocidad"], ["eta", "Llega en"],
+		["direction", "Sentido"], ["composition", "Composición"], ["state", "Estado"], ["track", "Vía"],
+		["previous", "Estación anterior"], ["next", "Próxima estación"], ["speed", "Velocidad"],
+		["limit", "Límite de vía"], ["eta", "Llega en"],
 		["trip", "Viaje"], ["route", "Origen → destino"], ["max_speed", "Vel. máxima"], ["dwell", "Permanencia"],
 	]:
 		var k := UiTheme.label(entry[1], UiTheme.MUTED)
@@ -64,6 +67,12 @@ func _init() -> void:
 	follow.text = "Centrar en el tren"
 	follow.pressed.connect(func() -> void: follow_requested.emit(_train_id))
 	add_child(follow)
+	hold_button = Button.new()
+	hold_button.name = "HoldTrainButton"
+	hold_button.text = "Retener 2 min (incidencia)"
+	hold_button.tooltip_text = "Detiene el tren dos minutos; los trenes que lo siguen se detienen ante las señales."
+	hold_button.pressed.connect(func() -> void: hold_requested.emit(_train_id))
+	add_child(hold_button)
 
 
 func train_id() -> String:
@@ -79,35 +88,44 @@ func show_train(info: Dictionary) -> void:
 		var text: String = info["fields"].get(key, "—")
 		if fields[key].text != text:
 			fields[key].text = text
+	hold_button.disabled = not info.get("can_hold", false)
 
 
 ## Construye la información visible de un tren (textos ya formateados).
 ## Función pura: no modifica la simulación.
 static func describe(sim: RailSimulation, unit: TrainUnit, line: TransitLine) -> Dictionary:
-	var track := sim.track
-	var names := track.station_names
-	var terminal_name := names[track.destination_index(unit.direction)]
+	var rail := sim.rail
+	var names := rail.station_names
+	var terminal_name := names[rail.destination_index(unit.direction)]
 	var neighbours := sim.neighbour_stations(unit)
 	var f := {}
 	f["direction"] = "Hacia %s" % terminal_name
 	f["composition"] = "%d %s · %.0f m" % [unit.cars, "vagón" if unit.cars == 1 else "vagones", sim.config.train_length_m(unit.cars)]
-	f["state"] = unit.state_label()
-	if unit.state == TrainUnit.State.DWELLING:
-		f["state"] = "Detenido en %s" % names[unit.station_index]
-	elif unit.state == TrainUnit.State.LAYOVER:
-		f["state"] = "Regulación en %s (%s restantes)" % [names[unit.station_index], SimTime.format_duration(unit.layover_remaining_s)]
-	elif unit.state == TrainUnit.State.AVAILABLE:
-		f["state"] = "Disponible en %s" % names[unit.station_index]
+	f["state"] = state_text(unit, rail)
+	var track := rail.tracks[unit.track_index]
+	f["track"] = "%s (%s)" % [track.id, track.side]
+	if unit.state == TrainUnit.State.LAYOVER or (unit.state == TrainUnit.State.AVAILABLE and unit.platform >= 0):
+		f["track"] += " · andén"
+	elif unit.is_in_depot():
+		f["track"] = "Cochera"
 	f["previous"] = names[neighbours.x] if neighbours.x >= 0 and neighbours.x < names.size() else "—"
 	f["next"] = names[neighbours.y] if neighbours.y >= 0 and neighbours.y < names.size() else "—"
 	f["speed"] = "%.0f km/h" % (unit.speed_mps * 3.6)
+	if unit.is_in_trip():
+		var cruise := sim.config.cruise_speed_mps()
+		if unit.speed_limit_mps < cruise:
+			var x := rail.running(unit.direction).x_of(unit.chainage_m)
+			var rear := x - sim.config.train_length_m(unit.cars)
+			f["limit"] = "%.0f km/h (%s)" % [unit.speed_limit_mps * 3.6, _limit_kind(rail.running(unit.direction).profile, rear, x)]
+		else:
+			f["limit"] = "%.0f km/h (operativa)" % (cruise * 3.6)
 	var eta := sim.eta_to_next_station_s(unit)
 	f["eta"] = "%s min" % SimTime.format_duration(eta) if eta >= 0.0 else "—"
 	f["trip"] = unit.trip_id if not unit.trip_id.is_empty() else "Sin viaje asignado"
 	# Origen y destino solo durante un viaje: en regulación o disponible el
 	# tren ya cambió de sentido y aún no tiene viaje asignado.
 	if unit.is_in_trip() and not unit.origin_station_id.is_empty():
-		f["route"] = "%s → %s" % [names[track.station_ids.find(unit.origin_station_id)], names[track.station_ids.find(unit.destination_station_id)]]
+		f["route"] = "%s → %s" % [names[rail.station_ids.find(unit.origin_station_id)], names[rail.station_ids.find(unit.destination_station_id)]]
 	f["max_speed"] = "%.0f km/h" % (unit.max_speed_mps * 3.6)
 	f["dwell"] = "%d s por estación" % int(unit.dwell_time_s)
 	return {
@@ -116,4 +134,35 @@ static func describe(sim: RailSimulation, unit: TrainUnit, line: TransitLine) ->
 		"subtitle": "%s · %s" % [line.name, line.system_name] if line else unit.line_id,
 		"color": MapStyle.train_color(unit.direction),
 		"fields": f,
+		"can_hold": unit.is_in_trip(),
 	}
+
+
+static func state_text(unit: TrainUnit, rail: RailLine) -> String:
+	var names := rail.station_names
+	if unit.incident_remaining_s > 0.0 and unit.is_in_trip():
+		return "Retenido por incidencia (%s restantes)" % SimTime.format_duration(unit.incident_remaining_s)
+	if unit.held_at_signal:
+		# Detenido en el andén de una estación (señal de salida en rojo).
+		if absf(unit.chainage_m - rail.tracks[unit.track_index].station_chainage[unit.station_index]) < 0.5:
+			return "Detenido en señal en %s" % names[unit.station_index]
+		return "Detenido en señal"
+	match unit.state:
+		TrainUnit.State.DWELLING:
+			return "Detenido en %s" % names[unit.station_index]
+		TrainUnit.State.LAYOVER:
+			return "Regulación en %s (%s restantes)" % [names[unit.station_index], SimTime.format_duration(unit.layover_remaining_s)]
+		TrainUnit.State.AVAILABLE:
+			return "Disponible en %s%s" % [names[unit.station_index], "" if unit.platform >= 0 else " (cochera)"]
+	return unit.state_label()
+
+
+## Origen de la restricción más baja que afecta al tren.
+static func _limit_kind(profile: SpeedProfile, rear: float, front: float) -> String:
+	var best := INF
+	var kind := ""
+	for i in profile.count():
+		if profile.to_x[i] >= rear and profile.from_x[i] <= front and profile.limit_mps[i] < best:
+			best = profile.limit_mps[i]
+			kind = profile.kinds[i]
+	return kind

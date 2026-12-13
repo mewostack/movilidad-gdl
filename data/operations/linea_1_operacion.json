@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "line_id": "L1",
   "description": "Parámetros de operación predeterminados de la Línea 1. El jugador puede modificarlos desde «Configurar servicio». Ver docs/OPERATIONS.md.",
   "clock": {
@@ -21,6 +21,10 @@
     "acceleration_mps2": 0.9,
     "deceleration_mps2": 0.9,
     "dwell_time_s": 25,
-    "terminal_layover_s": 240
+    "terminal_layover_s": 240,
+    "running_side": "derecha",
+    "lateral_acceleration_mps2": 0.8,
+    "max_block_length_m": 500,
+    "section_speed_limits": []
   }
 }

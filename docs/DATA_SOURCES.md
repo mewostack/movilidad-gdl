@@ -38,7 +38,22 @@ trazado. El pipeline falla si una estación no tiene objeto estación o
 es de doble vía, así que cada estación tiene un nodo por vía; se elige la
 secuencia de nodos que minimiza la longitud total (programación dinámica +
 Dijkstra), lo que evita retrocesos entre vías. Resultado: una polilínea
-continua de 15 950 m.
+continua de 15 950 m. Se usa para dibujar la línea.
+
+**Las dos vías (`route.tracks`).** Cada estación tiene exactamente dos
+`stop_position`, una por vía. Se toman como extremos las paradas de las
+terminales y se buscan los **dos caminos sin segmentos comunes de longitud
+total mínima** entre ellas (flujo de coste mínimo de 2 unidades sobre el
+grafo de segmentos OSM), lo que evita usar los escapes entre vías. Cada
+vía recibe su lado (`derecha` o `izquierda`) mirando de la primera a la
+última estación; el pipeline comprueba que las vías nunca se acercan a
+menos de 1 m y que cada una queda de su lado en ≥ 98 % de las muestras.
+Cada estación se sitúa en cada vía en la proyección de su `stop_position`
+de ese lado (algunas paradas de túnel están desplazadas hasta 4 m de su
+eje en OSM; sólo se usa su posición longitudinal). Resultado: V1 (derecha)
+y V2 (izquierda), de 15 955 m cada una, separadas entre 1.8 y 8.3 m
+(mediana 4.2 m). OSM no indica qué vía usa cada sentido: lo decide el
+parámetro de operación `running_side`.
 
 **Nivel del trazado.** Para cada tramo: `subterraneo` si OSM lo marca como
 túnel; `deprimido` si tiene nivel negativo sin túnel (trinchera); `elevado`
@@ -93,7 +108,14 @@ decimales (≈1 m); municipios a ≈30 m; estaciones y trazado sin simplificar
   } ],
   "route": {
     "sections": [ { "level": "subterraneo",      // superficie | subterraneo | deprimido | elevado
-                    "coordinates": [[-103.350789, 20.735328], ...] } ]
+                    "coordinates": [[-103.350789, 20.735328], ...] } ],
+    "tracks": [ {                // opcional; si existe, exactamente dos vías
+      "id": "V1", "side": "derecha",           // derecha | izquierda, mirando hacia la última estación
+      "length_m": 15955.3,
+      "stops": [ { "station_id": "L1-01", "osm_stop_position": "n9499989121",
+                   "lon": -103.350815, "lat": 20.735336 } ],   // una por estación, en orden
+      "sections": [ { "level": "subterraneo", "coordinates": [...] } ]
+    } ]
   },
   "source": { "provider": "Overture Maps Foundation", "release": "2026-11-18.0", ... }
 }
@@ -108,11 +130,15 @@ Reglas que aplica el validador (`TransportDataValidator`):
   lat 20.30…21.05).
 - Tramos del trazado continuos (fin de uno = inicio del siguiente).
 - Cada estación a ≤ 100 m del trazado.
+- Vías (si existen): exactamente dos, con `id` distinto y una a cada lado;
+  tramos continuos; una parada por estación, en el orden de las estaciones,
+  a ≤ 1 m de su vía.
 
 ### Operación (`data/operations/linea_1_operacion.json`)
 
 Parámetros de servicio de la Línea 1 (horario, intervalo, composición de la
-flota por vagones, velocidades y tiempos). Lo valida
+flota por vagones, velocidades, tiempos, vía de cada sentido, aceleración
+lateral en curva, longitud de cantón y límites por tramo). Lo valida
 `OperationsConfig.validate_document`. El esquema completo está en
 [OPERATIONS.md](OPERATIONS.md).
 

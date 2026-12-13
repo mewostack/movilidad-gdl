@@ -21,6 +21,40 @@ func test_default_config_is_valid() -> void:
 	assert_eq(cfg.trains_by_cars, {2: 10, 3: 6})
 	assert_eq(cfg.max_cars_per_train, 3)
 	assert_almost_eq(cfg.train_length_m(2), 60.0, 1e-6)
+	assert_eq(cfg.running_side, "derecha")
+	assert_almost_eq(cfg.lateral_acceleration_mps2, 0.8, 1e-9)
+	assert_eq(cfg.max_block_length_m, 500)
+	assert_eq(cfg.section_speed_limits, [])
+
+
+func test_track_parameters_are_validated() -> void:
+	var values := TestData.default_operations().to_values()
+	values[OperationsConfig.RUNNING_SIDE_KEY] = "centro"
+	assert_error_contains(OperationsConfig.validate_values(values), "running_side")
+	values = TestData.default_operations().to_values()
+	values["max_block_length_m"] = 50
+	assert_error_contains(OperationsConfig.validate_values(values), "max_block_length_m")
+	values = TestData.default_operations().to_values()
+	values["lateral_acceleration_mps2"] = 3.0
+	assert_error_contains(OperationsConfig.validate_values(values), "lateral_acceleration_mps2")
+	values = TestData.default_operations().to_values()
+	values[OperationsConfig.SECTION_LIMITS_KEY] = "rápido"
+	assert_error_contains(OperationsConfig.validate_values(values), "section_speed_limits")
+
+
+func test_old_player_overrides_keep_new_defaults() -> void:
+	# Ajustes guardados antes de existir los parámetros de vía.
+	DirAccess.make_dir_recursive_absolute(USER_PATH.get_base_dir())
+	var f := FileAccess.open(USER_PATH, FileAccess.WRITE)
+	f.store_string('{"headway_s": 300}')
+	f.close()
+	var r := OperationsRepository.load_config(TestData.OPERATIONS_PATH, USER_PATH)
+	assert_no_errors(r.errors)
+	assert_true(r.has_overrides)
+	assert_eq(r.config.headway_s, 300)
+	assert_eq(r.config.running_side, "derecha")
+	assert_eq(r.config.max_block_length_m, 500)
+	OperationsRepository.clear_overrides(USER_PATH)
 
 
 func test_cars_per_train_lists_every_train() -> void:
