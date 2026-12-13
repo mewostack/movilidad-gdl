@@ -20,8 +20,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
--------------------------------------------------------------------------------
-Data exception: the files under data/ are derived from OpenStreetMap
-(© OpenStreetMap contributors, via Overture Maps Foundation) and are licensed
-under the Open Database License (ODbL) 1.0, not under the MIT License.
-See data/LICENSE.md.
