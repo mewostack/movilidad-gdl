@@ -120,6 +120,11 @@ docs/                    Arquitectura, datos, capturas
 - [docs/DATA.md](docs/DATA.md) — fuentes, metodología y modelo de datos.
 - [CHANGELOG.md](CHANGELOG.md) — cambios por versión y limitaciones conocidas.
 
+## Licencia
+
+El **código** se distribuye bajo la [licencia MIT](LICENSE). Los **datos** de
+`data/` se rigen por la ODbL (ver [data/LICENSE.md](data/LICENSE.md)).
+
 ## Datos y licencias
 
 Los datos cartográficos y de infraestructura provienen de
