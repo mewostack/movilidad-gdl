@@ -1,0 +1,29 @@
+; Engine configuration file.
+; Movilidad GDL — Simulador de transporte público de Guadalajara.
+
+config_version=5
+
+[application]
+
+config/name="Movilidad GDL"
+config/description="Simulador de gestión del transporte público de la Zona Metropolitana de Guadalajara."
+config/version="0.1.0"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/resizable=true
+
+[editor]
+
+naming/default_signal_callback_name="_on_{node_name}_{signal_name}"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.07, 0.09, 0.12, 1)

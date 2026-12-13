@@ -1,0 +1,11 @@
+# Godot
+.godot/
+export/
+export_presets.cfg
+# Pipeline de datos
+tools/data_pipeline/.cache/
+__pycache__/
+*.pyc
+# Capturas temporales
+/screenshots/
+dist/

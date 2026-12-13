@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "description": "Índice de la red de transporte. Cada entrada apunta a un archivo de línea relativo a esta carpeta. Para añadir una línea basta con crear su archivo y registrarlo aquí.",
+  "lines": [
+    { "id": "L1", "file": "tren_ligero/linea_1.json" }
+  ]
+}

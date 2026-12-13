@@ -1,0 +1,41 @@
+{
+  "_comment": "Orden oficial de estaciones de la Línea 1 (SITEUR) y su correspondencia con los nombres en OpenStreetMap. El pipeline falla si alguna estación no se encuentra en OSM.",
+  "line": {
+    "id": "L1",
+    "name": "Línea 1",
+    "system_id": "mi_tren",
+    "system_name": "Mi Tren (Tren Ligero)",
+    "operator": "SITEUR",
+    "color": "#3FB950",
+    "osm_route_name": "Línea 1 del Tren Eléctrico Urbano"
+  },
+  "stations": [
+    {"id": "L1-01", "name": "Auditorio", "osm_name": "Auditorio"},
+    {"id": "L1-02", "name": "Periférico Norte", "osm_name": "Periférico Norte"},
+    {"id": "L1-03", "name": "Dermatológico", "osm_name": "Dermatológico"},
+    {"id": "L1-04", "name": "Atemajac", "osm_name": "Atemajac"},
+    {"id": "L1-05", "name": "División del Norte", "osm_name": "División del Norte"},
+    {"id": "L1-06", "name": "Ávila Camacho", "osm_name": "Avila Camacho"},
+    {"id": "L1-07", "name": "Mezquitán", "osm_name": "Mezquitán"},
+    {"id": "L1-08", "name": "Refugio", "osm_name": "Refugio"},
+    {"id": "L1-09", "name": "Juárez", "osm_name": "Juárez"},
+    {"id": "L1-10", "name": "Mexicaltzingo", "osm_name": "Mexicaltzingo"},
+    {"id": "L1-11", "name": "Washington", "osm_name": "Washington"},
+    {"id": "L1-12", "name": "Santa Filomena", "osm_name": "Santa Filomena"},
+    {"id": "L1-13", "name": "Unidad Deportiva", "osm_name": "Unidad Deportiva"},
+    {"id": "L1-14", "name": "Urdaneta", "osm_name": "Urdaneta"},
+    {"id": "L1-15", "name": "18 de Marzo", "osm_name": "18 de Marzo"},
+    {"id": "L1-16", "name": "Isla Raza", "osm_name": "Isla Raza"},
+    {"id": "L1-17", "name": "Patria", "osm_name": "Patria"},
+    {"id": "L1-18", "name": "España", "osm_name": "España"},
+    {"id": "L1-19", "name": "Santuario de los Mártires", "osm_name": "Santuario Mártires de Cristo Rey"},
+    {"id": "L1-20", "name": "Periférico Sur", "osm_name": "Periférico Sur"}
+  ],
+  "municipalities": [
+    {"id": "guadalajara", "name": "Guadalajara", "osm_relation": "r5605820"},
+    {"id": "zapopan", "name": "Zapopan", "osm_relation": "r5606660"},
+    {"id": "tlaquepaque", "name": "San Pedro Tlaquepaque", "osm_relation": "r5606276"},
+    {"id": "tonala", "name": "Tonalá", "osm_relation": "r5606543"},
+    {"id": "tlajomulco", "name": "Tlajomulco de Zúñiga", "osm_relation": "r5606517"}
+  ]
+}
