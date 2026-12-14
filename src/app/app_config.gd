@@ -12,6 +12,11 @@ const RAILWAYS_PATH := "res://data/map/railways.geojson"
 ## Parámetros operativos predeterminados (versionados) y ajustes del jugador.
 const OPERATIONS_PATH := "res://data/operations/linea_1_operacion.json"
 const OPERATIONS_OVERRIDE_PATH := "user://operacion_linea_1.json"
+## Escenario de demanda (versionado) y ajustes de demanda del jugador.
+const DEMAND_PATH := "res://data/demand/linea_1_demanda.json"
+const DEMAND_OVERRIDE_PATH := "user://demanda_linea_1.json"
+## Catálogo de tipos de vehículo (capacidades por vagón).
+const VEHICLE_TYPES_PATH := "res://data/fleet/vehicle_types.json"
 ## Línea simulada en esta versión.
 const SIMULATED_LINE_ID := "L1"
 

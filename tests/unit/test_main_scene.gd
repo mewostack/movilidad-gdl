@@ -5,19 +5,23 @@ extends TestCase
 var main: Node
 
 
+const DEMAND_OVERRIDE_PATH := "user://test_escena/demanda.json"
 const OVERRIDE_PATH := "user://test_escena/override.json"
 
 
 func before_each() -> void:
 	OperationsRepository.clear_overrides(OVERRIDE_PATH)
+	DemandRepository.clear_overrides(DEMAND_OVERRIDE_PATH)
 	main = load("res://scenes/main.tscn").instantiate()
 	main.operations_override_path = OVERRIDE_PATH
+	main.demand_override_path = DEMAND_OVERRIDE_PATH
 	tree.root.add_child(main)
 
 
 func after_each() -> void:
 	main.queue_free()
 	OperationsRepository.clear_overrides(OVERRIDE_PATH)
+	DemandRepository.clear_overrides(DEMAND_OVERRIDE_PATH)
 
 
 func _frames(n: int = 3) -> void:

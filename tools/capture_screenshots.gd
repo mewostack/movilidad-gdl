@@ -23,6 +23,7 @@ func _run() -> void:
 
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.operations_override_path = "user://capturas/override.json"  # usa los valores predeterminados
+	main.demand_override_path = "user://capturas/demanda.json"
 	root.add_child(main)
 	await _settle()
 	var sim: RailSimulation = main.simulation
@@ -63,7 +64,7 @@ func _run() -> void:
 
 	# 5. Diálogo de configuración del servicio.
 	main.clear_selection()
-	main.hud.open_config_dialog(sim.rail, sim.config)
+	main.hud.open_config_dialog(sim.rail, sim.config, main.passengers.config if main.passengers else null)
 	await _settle()
 	await _shot(abs_dir.path_join("05_configurar_servicio.png"))
 	main.hud.config_dialog.hide()
@@ -100,6 +101,36 @@ func _run() -> void:
 		main.map_view.center_on((a + b) * 0.5, clampf(500.0 / maxf(a.distance_to(b), 1.0), 0.15, 1.0), false)
 		await _settle()
 		await _shot(abs_dir.path_join("08_detenido_en_senal.png"))
+
+	# 9–11. Pasajeros en la hora pico vespertina: estación, tren y estadísticas.
+	if main.passengers:
+		var ps: PassengerSimulation = main.passengers
+		if leader:
+			leader.incident_remaining_s = 0.0
+		main.clear_selection()
+		sim.run_until(18 * 3600000 + 20 * 60000)
+		main.map_view.update_trains(sim.fleet.units, 0.0)
+		main._refresh_panels()
+		main.map_view.go_home(false)
+		await _settle()
+		await _shot(abs_dir.path_join("09_pasajeros_hora_pico.png"))
+		main.select_station("L1-09", true)
+		main._refresh_panels()
+		await _settle()
+		await _shot(abs_dir.path_join("10_estacion_pasajeros.png"))
+		var loaded := 0
+		for v in ps.vehicle_count:
+			if ps.vehicle_load(v) > ps.vehicle_load(loaded):
+				loaded = v
+		main.select_train(ps.vehicle_names[loaded], true)
+		main._refresh_panels()
+		await _settle()
+		await _shot(abs_dir.path_join("11_tren_ocupacion.png"))
+		main.clear_selection()
+		main.hud.open_statistics(ps)
+		await _settle()
+		await _shot(abs_dir.path_join("12_estadisticas.png"))
+		main.hud.statistics_dialog.hide()
 
 	if sequence:
 		main.select_train(forward.id, true)

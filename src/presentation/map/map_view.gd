@@ -88,6 +88,13 @@ func update_trains(units: Array[TrainUnit], alpha: float) -> void:
 	train_layer.update_from(units, alpha)
 
 
+## Pasajeros sobre el mapa: halos de espera por estación y ocupación de los
+## trenes (diccionarios de PassengerInfo; vacíos para ocultarlos).
+func update_passengers(stations: Dictionary, trains: Dictionary) -> void:
+	station_layer.set_waiting(stations)
+	train_layer.set_occupancy(trains)
+
+
 func set_selected_train(train_id: String) -> void:
 	train_layer.set_selected(train_id)
 

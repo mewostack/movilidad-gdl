@@ -3,7 +3,8 @@
 > Este documento cubre los datos **geográficos y de infraestructura**
 > (OpenStreetMap). Los parámetros de **operación** (horarios, frecuencias,
 > velocidades, flota y vagones) se documentan en
-> [OPERATIONS.md](OPERATIONS.md).
+> [OPERATIONS.md](OPERATIONS.md), y los de **demanda y capacidad** de
+> pasajeros, en [DEMAND.md](DEMAND.md).
 
 ## Fuentes
 
@@ -141,6 +142,26 @@ flota por vagones, velocidades, tiempos, vía de cada sentido, aceleración
 lateral en curva, longitud de cantón y límites por tramo). Lo valida
 `OperationsConfig.validate_document`. El esquema completo está en
 [OPERATIONS.md](OPERATIONS.md).
+
+### Demanda (`data/demand/linea_1_demanda.json`)
+
+Escenario de demanda de pasajeros: franjas horarias, perfiles por día de la
+semana (viajes y proporción por franja), perfiles y pesos de generación y
+atracción por estación, modelo de distribución, relaciones origen-destino
+explícitas y niveles de servicio. Lo valida `DemandScenario.validate_document`
+(y `network_errors` contra la red cargada). **Es un escenario provisional**
+(`"status": "provisional"`): sólo el total de un día laborable toma como
+referencia una cifra publicada (≈ 145 000 usuarios por día en la Línea 1,
+Publimetro, 10 de diciembre de 2026, citada en `references`); el resto son
+estimaciones de juego. Detalle en [DEMAND.md](DEMAND.md).
+
+### Tipos de vehículo (`data/fleet/vehicle_types.json`)
+
+Capacidad por unidad de capacidad (vagón): sentados, nominal y máxima, con
+`status` y notas sobre su origen. Valores provisionales: la máxima toma la
+cifra publicada para los vehículos TEG-15 (48 sentados + 250 de pie; las
+fuentes no coinciden) y la nominal es una estimación de juego. Lo valida
+`VehicleTypeCatalog.validate_document`.
 
 ### Capas cartográficas (`data/map/*.geojson`)
 

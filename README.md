@@ -3,15 +3,55 @@
 Simulador de gestión del transporte público de la **Zona Metropolitana de
 Guadalajara** (Jalisco, México), desarrollado con Godot 4.
 
-> **Versión 0.2.1 — prototipo.** Mapa de la ZMG y operación de la Línea 1
-> de Mi Tren (Auditorio ↔ Periférico Sur): trenes en ambos sentidos sobre
-> las dos vías reales, horarios, frecuencias, gestión de la flota, límites
-> de velocidad y señalización de bloqueo. Aún no hay pasajeros ni
-> economía (versiones 0.3 en adelante, ver [docs/ROADMAP.md](docs/ROADMAP.md)).
+> **Versión 0.3.0 — prototipo.** Mapa de la ZMG y operación de la Línea 1
+> de Mi Tren (Auditorio ↔ Periférico Sur) con **pasajeros**: demanda por
+> franja horaria y estación, espera en andén, abordaje según la capacidad de
+> cada tren, indicadores y estadísticas. Aún no hay transbordos, otras
+> líneas ni economía (ver [docs/ROADMAP.md](docs/ROADMAP.md)).
+
+![Pasajeros en la Línea 1](docs/screenshots/09_pasajeros_hora_pico.png)
+
+## Qué incluye la versión 0.3
+
+- **Pasajeros** generados a lo largo del día según un escenario de demanda
+  (8 franjas horarias, perfiles de día laborable, sábado y domingo, y
+  perfiles y pesos de cada estación). La demanda del escenario base es
+  **provisional**: estimaciones de juego, salvo el total diario de un día
+  laborable, que toma como referencia una cifra publicada
+  ([docs/DEMAND.md](docs/DEMAND.md)).
+- **Modelo híbrido**: grupos de pasajeros (cohortes) y eventos discretos;
+  sin un objeto por pasajero. Se conservan siempre: generados = en camino +
+  esperando + a bordo + completados + no atendidos.
+- **Espera y abordaje**: los pasajeros esperan en el andén de su sentido,
+  primero bajan los que llegan a su destino y después suben los que caben
+  (capacidad **nominal** y **máxima** por vagón); el resto espera el
+  siguiente tren y, tras la espera máxima, desiste.
+- **Indicadores**: generados, transportados, completados, esperando, en
+  tránsito, espera media, % completados y demanda del día; por estación
+  (esperando por sentido y destino, esperas, atendidos, sin lugar,
+  saturación) y por tren (a bordo, ocupación, lugares libres, suben y
+  bajan).
+- **Mapa**: halo de personas esperando en cada estación (tamaño y color
+  según la saturación) y medidor de ocupación sobre cada tren.
+- **Estadísticas**: demanda y pasajeros transportados por hora, ocupación
+  media de los trenes, espera media, estaciones con más demanda y
+  acumulación, viajes completados y pendientes.
+- **Configurar servicio → Demanda de pasajeros**: intensidad, semilla,
+  política de abordaje y espera máxima.
+- Determinista: con la misma semilla el día se repite exactamente, a
+  cualquier velocidad de simulación.
+
+| Estación con pasajeros | Ocupación de un tren |
+|---|---|
+| ![Estación Juárez](docs/screenshots/10_estacion_pasajeros.png) | ![Ocupación del tren](docs/screenshots/11_tren_ocupacion.png) |
+
+| Estadísticas de pasajeros |
+|---|
+| ![Estadísticas](docs/screenshots/12_estadisticas.png) |
+
+## Incluido desde la versión 0.2
 
 ![Operación de la Línea 1](docs/screenshots/01_operacion_vista_general.png)
-
-## Qué incluye la versión 0.2
 
 - **Trenes** que circulan por la **doble vía real** de la Línea 1 (dos ejes
   de OpenStreetMap, uno por sentido), se detienen en cada estación durante
@@ -111,7 +151,8 @@ El primer comando (solo la primera vez) genera la caché del proyecto.
 | Iniciar / pausar la simulación | Botones ▶ / ❚❚ de la barra superior, o `Espacio` |
 | Velocidad de simulación | Botones `1x`…`30x`, o teclas `1`–`5` |
 | Reiniciar el día | Botón ↻ de la barra superior |
-| Configurar el servicio | Botón «Configurar servicio» del panel de operación |
+| Configurar el servicio y la demanda | Botón «Configurar servicio» del panel de operación |
+| Estadísticas de pasajeros | Botón «Estadísticas» del panel lateral (sin selección) |
 | Deseleccionar | Clic en una zona vacía del mapa, `Esc` o «Volver a la línea» |
 | Zoom | Rueda del ratón (hacia el cursor), botones `+`/`−`, teclas `+`/`−`, pellizco |
 | Desplazar | Arrastrar con cualquier botón, flechas o `WASD`, gesto de dos dedos |
@@ -123,19 +164,31 @@ El primer comando (solo la primera vez) genera la caché del proyecto.
 GODOT=/ruta/a/godot ./run_tests.sh
 ```
 
-Ejecuta 127 pruebas de Godot y 5 del pipeline de datos en Python. Las de
+Ejecuta 215 pruebas de Godot y 7 del pipeline de datos en Python. Las de
 Godot cubren la validación de JSON, los datos de la Línea 1, la geografía,
-la red, el reloj, la cinemática, la programación de salidas, la flota y sus vagones, la
+la red, el reloj, la cinemática, la programación de salidas, la flota y sus
+vagones, la doble vía, los límites de velocidad, la señalización, la
 simulación ferroviaria (ambos sentidos, paradas, inversión en terminales,
-independencia de los FPS) y la integración de la escena con clics, teclas y
-controles simulados. Las pruebas de simulación avanzan horas simuladas sin
-esperas reales. Para ejecutar sólo las de Godot:
+independencia de los FPS), los pasajeros (cohortes, conservación, matriz
+OD, generación determinista, abordaje, capacidad, políticas, abandono,
+orden de los eventos, equivalencia entre velocidades 1x–30x y carga con
+10 000, 50 000 y 100 000 pasajeros) y la integración de la escena con
+clics, teclas y controles simulados. Las pruebas de simulación avanzan
+horas simuladas sin esperas reales. `run_tests.sh` también falla si
+aparece algún `SCRIPT ERROR` en la salida. Para ejecutar sólo las de Godot:
 
 ```bash
 godot --headless --path . -s res://tests/run_tests.gd
 ```
 
 El código de salida es 0 si todo pasa. `--filter=texto` limita la ejecución.
+
+Para medir el rendimiento del modelo de pasajeros (un día completo con
+trenes; un proceso por tamaño para medir la memoria):
+
+```bash
+godot --headless --path . -s res://tools/benchmark_passengers.gd -- --sizes=0,145000
+```
 
 ## Regenerar los datos geográficos
 
@@ -164,6 +217,7 @@ src/
     transport/           Modelo de red: líneas, estaciones, validador, repositorio
     map/                 Capas cartográficas GeoJSON
     simulation/          Reloj, trazado operativo, flota, salidas, trenes
+    demand/              Pasajeros: escenario, matriz OD, cohortes, eventos, abordaje
   presentation/
     map/                 Vista del mapa, cámara, capas de dibujo (incl. trenes), estilo
     ui/                  HUD: barra con reloj, paneles, leyenda, configuración
@@ -172,9 +226,11 @@ data/
   transport/tren_ligero/linea_1.json Línea 1: estaciones y trazado
   map/*.geojson                      Municipios, vialidad, vías férreas
   operations/linea_1_operacion.json  Parámetros de servicio y flota
+  demand/linea_1_demanda.json        Escenario de demanda (provisional)
+  fleet/vehicle_types.json           Tipos de vehículo y capacidad
 tests/                   Runner propio, pruebas unitarias y de integración
-tools/                   Pipeline de datos (Python) y capturas de pantalla
-docs/                    Arquitectura, datos, operación, hoja de ruta, capturas
+tools/                   Pipeline de datos (Python), capturas y medición de rendimiento
+docs/                    Arquitectura, datos, operación, demanda, hoja de ruta, capturas
 CLAUDE.md                Convenciones para asistentes de código
 ```
 
@@ -183,6 +239,7 @@ CLAUDE.md                Convenciones para asistentes de código
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — arquitectura y decisiones.
 - [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) — fuentes, metodología y modelo de datos.
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) — modelo de operación y parámetros.
+- [docs/DEMAND.md](docs/DEMAND.md) — modelo de pasajeros y demanda, parámetros provisionales.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — plan de versiones.
 - [CHANGELOG.md](CHANGELOG.md) — cambios por versión y limitaciones conocidas.
 

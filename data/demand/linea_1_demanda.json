@@ -1,0 +1,387 @@
+{
+  "schema_version": 1,
+  "id": "linea_1_base",
+  "name": "Escenario base de demanda · Línea 1",
+  "status": "provisional",
+  "description": "Escenario sintético de demanda para el juego. El total diario de un día laborable toma como referencia la afluencia publicada de la Línea 1; todo lo demás (franjas, perfiles, pesos por estación, longitud de los viajes y fines de semana) son estimaciones provisionales del juego, no estadísticas oficiales. Ver docs/DEMAND.md.",
+  "lines": [
+    "L1"
+  ],
+  "references": [
+    {
+      "value": "≈ 145 000 usuarios por día en la Línea 1",
+      "used_for": "day_profiles.laborable.daily_trips",
+      "source": "Publimetro, 10 de diciembre de 2026",
+      "url": "https://www.publimetro.com.mx/jalisco/2026/12/10/nuevos-trenes-de-las-lineas-1-y-2-de-guadalajara/"
+    }
+  ],
+  "parameters": {
+    "seed": 20270104,
+    "intensity": 1.0,
+    "boarding_policy": "fifo",
+    "max_wait_s": 2700,
+    "generation_interval_s": 60,
+    "merge_window_s": 60,
+    "default_access_time_s": 90
+  },
+  "time_bands": [
+    {
+      "id": "madrugada",
+      "name": "Madrugada",
+      "start": "00:00",
+      "end": "05:00",
+      "distribution": "uniforme"
+    },
+    {
+      "id": "inicio_servicio",
+      "name": "Inicio de servicio",
+      "start": "05:00",
+      "end": "06:30",
+      "distribution": "creciente"
+    },
+    {
+      "id": "pico_matutino",
+      "name": "Hora pico matutina",
+      "start": "06:30",
+      "end": "09:00",
+      "distribution": "pico"
+    },
+    {
+      "id": "media_manana",
+      "name": "Media mañana",
+      "start": "09:00",
+      "end": "12:00",
+      "distribution": "decreciente"
+    },
+    {
+      "id": "mediodia",
+      "name": "Mediodía",
+      "start": "12:00",
+      "end": "16:30",
+      "distribution": "uniforme"
+    },
+    {
+      "id": "pico_vespertino",
+      "name": "Hora pico vespertina",
+      "start": "16:30",
+      "end": "20:00",
+      "distribution": "pico"
+    },
+    {
+      "id": "noche",
+      "name": "Noche",
+      "start": "20:00",
+      "end": "22:30",
+      "distribution": "decreciente"
+    },
+    {
+      "id": "final_servicio",
+      "name": "Final del servicio",
+      "start": "22:30",
+      "end": "24:00",
+      "distribution": "decreciente"
+    }
+  ],
+  "day_profiles": [
+    {
+      "id": "laborable",
+      "name": "Día laborable",
+      "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "daily_trips": 145000,
+      "band_shares": {
+        "madrugada": 0.0,
+        "inicio_servicio": 0.05,
+        "pico_matutino": 0.21,
+        "media_manana": 0.12,
+        "mediodia": 0.21,
+        "pico_vespertino": 0.25,
+        "noche": 0.13,
+        "final_servicio": 0.03
+      }
+    },
+    {
+      "id": "sabado",
+      "name": "Sábado",
+      "weekdays": [
+        6
+      ],
+      "daily_trips": 100000,
+      "band_shares": {
+        "madrugada": 0.0,
+        "inicio_servicio": 0.03,
+        "pico_matutino": 0.12,
+        "media_manana": 0.17,
+        "mediodia": 0.3,
+        "pico_vespertino": 0.22,
+        "noche": 0.13,
+        "final_servicio": 0.03
+      }
+    },
+    {
+      "id": "domingo",
+      "name": "Domingo y festivo",
+      "weekdays": [
+        7
+      ],
+      "daily_trips": 70000,
+      "band_shares": {
+        "madrugada": 0.0,
+        "inicio_servicio": 0.02,
+        "pico_matutino": 0.08,
+        "media_manana": 0.18,
+        "mediodia": 0.34,
+        "pico_vespertino": 0.22,
+        "noche": 0.13,
+        "final_servicio": 0.03
+      }
+    }
+  ],
+  "station_profiles": [
+    {
+      "id": "residencial",
+      "name": "Residencial",
+      "generation": {
+        "inicio_servicio": 1.6,
+        "pico_matutino": 1.7,
+        "pico_vespertino": 0.6,
+        "noche": 0.7
+      },
+      "attraction": {
+        "inicio_servicio": 0.5,
+        "pico_matutino": 0.5,
+        "pico_vespertino": 1.5,
+        "noche": 1.6
+      }
+    },
+    {
+      "id": "centro",
+      "name": "Centro y empleo",
+      "generation": {
+        "inicio_servicio": 0.4,
+        "pico_matutino": 0.5,
+        "pico_vespertino": 1.6,
+        "noche": 1.4
+      },
+      "attraction": {
+        "inicio_servicio": 1.6,
+        "pico_matutino": 1.8,
+        "pico_vespertino": 0.6,
+        "noche": 0.6
+      }
+    },
+    {
+      "id": "servicios",
+      "name": "Servicios y equipamiento",
+      "generation": {
+        "pico_matutino": 0.7,
+        "mediodia": 1.2,
+        "pico_vespertino": 1.2
+      },
+      "attraction": {
+        "pico_matutino": 1.4,
+        "media_manana": 1.3,
+        "pico_vespertino": 0.7
+      }
+    },
+    {
+      "id": "intermodal",
+      "name": "Intercambio con otros modos",
+      "generation": {
+        "inicio_servicio": 1.4,
+        "pico_matutino": 1.4,
+        "pico_vespertino": 0.8
+      },
+      "attraction": {
+        "pico_matutino": 0.8,
+        "pico_vespertino": 1.3,
+        "noche": 1.3
+      }
+    },
+    {
+      "id": "mixto",
+      "name": "Mixto",
+      "generation": {},
+      "attraction": {}
+    }
+  ],
+  "stations": [
+    {
+      "station_id": "L1-01",
+      "profile": "intermodal",
+      "generation": 1.5,
+      "attraction": 1.1
+    },
+    {
+      "station_id": "L1-02",
+      "profile": "intermodal",
+      "generation": 1.4,
+      "attraction": 1.2
+    },
+    {
+      "station_id": "L1-03",
+      "profile": "servicios",
+      "generation": 0.8,
+      "attraction": 1.1
+    },
+    {
+      "station_id": "L1-04",
+      "profile": "residencial",
+      "generation": 0.9,
+      "attraction": 0.7
+    },
+    {
+      "station_id": "L1-05",
+      "profile": "residencial",
+      "generation": 1.0,
+      "attraction": 0.8
+    },
+    {
+      "station_id": "L1-06",
+      "profile": "mixto",
+      "generation": 1.2,
+      "attraction": 1.2
+    },
+    {
+      "station_id": "L1-07",
+      "profile": "residencial",
+      "generation": 0.8,
+      "attraction": 0.7
+    },
+    {
+      "station_id": "L1-08",
+      "profile": "servicios",
+      "generation": 0.8,
+      "attraction": 1.0
+    },
+    {
+      "station_id": "L1-09",
+      "profile": "centro",
+      "generation": 1.6,
+      "attraction": 2.0
+    },
+    {
+      "station_id": "L1-10",
+      "profile": "centro",
+      "generation": 1.0,
+      "attraction": 1.3
+    },
+    {
+      "station_id": "L1-11",
+      "profile": "mixto",
+      "generation": 0.9,
+      "attraction": 0.9
+    },
+    {
+      "station_id": "L1-12",
+      "profile": "residencial",
+      "generation": 0.8,
+      "attraction": 0.7
+    },
+    {
+      "station_id": "L1-13",
+      "profile": "mixto",
+      "generation": 0.9,
+      "attraction": 0.9
+    },
+    {
+      "station_id": "L1-14",
+      "profile": "residencial",
+      "generation": 0.8,
+      "attraction": 0.6
+    },
+    {
+      "station_id": "L1-15",
+      "profile": "residencial",
+      "generation": 1.0,
+      "attraction": 0.8
+    },
+    {
+      "station_id": "L1-16",
+      "profile": "residencial",
+      "generation": 1.0,
+      "attraction": 0.7
+    },
+    {
+      "station_id": "L1-17",
+      "profile": "mixto",
+      "generation": 1.0,
+      "attraction": 1.0
+    },
+    {
+      "station_id": "L1-18",
+      "profile": "residencial",
+      "generation": 0.9,
+      "attraction": 0.7
+    },
+    {
+      "station_id": "L1-19",
+      "profile": "residencial",
+      "generation": 1.0,
+      "attraction": 0.8
+    },
+    {
+      "station_id": "L1-20",
+      "profile": "intermodal",
+      "generation": 1.6,
+      "attraction": 1.1
+    }
+  ],
+  "distribution": {
+    "model": "gravitacional",
+    "trip_length_alpha": 1.0,
+    "trip_length_beta": 0.2
+  },
+  "od_relations": [],
+  "service_levels": {
+    "vehicle_occupancy": [
+      {
+        "id": "baja",
+        "name": "Baja",
+        "max_ratio": 0.5
+      },
+      {
+        "id": "media",
+        "name": "Media",
+        "max_ratio": 0.85
+      },
+      {
+        "id": "alta",
+        "name": "Alta",
+        "max_ratio": 1.0
+      },
+      {
+        "id": "saturada",
+        "name": "Saturada",
+        "max_ratio": null
+      }
+    ],
+    "station_saturation": [
+      {
+        "id": "normal",
+        "name": "Normal",
+        "max_ratio": 0.5
+      },
+      {
+        "id": "moderada",
+        "name": "Moderada",
+        "max_ratio": 1.0
+      },
+      {
+        "id": "alta",
+        "name": "Alta",
+        "max_ratio": 2.0
+      },
+      {
+        "id": "saturada",
+        "name": "Saturada",
+        "max_ratio": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "description": "Catálogo de tipos de unidad. La capacidad pertenece al tipo de unidad (por vagón o por vehículo) y la usan la operación y el modelo de pasajeros. Ver docs/DEMAND.md.",
+  "vehicle_types": [
+    {
+      "id": "vagon_tren_ligero",
+      "name": "Vagón articulado de tren ligero",
+      "mode": "tren_ligero",
+      "capacity_unit": "vagon",
+      "seated": 48,
+      "nominal_capacity": 200,
+      "maximum_capacity": 298,
+      "status": "provisional",
+      "notes": "Valores provisionales y configurables. Máxima = 48 sentados + 250 de pie, cifra publicada para los vehículos TEG-15 (las fuentes consultadas no coinciden: entre 250 y más de 300 de pie). Nominal = estimación de juego con una densidad de pie cómoda (≈ 4 personas/m²). No se encontró la capacidad publicada del modelo TEG-90."
+    }
+  ]
+}

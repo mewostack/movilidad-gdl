@@ -19,6 +19,8 @@ signal speed_requested(multiplier: int)
 signal configure_requested
 signal config_apply_requested(values: Dictionary)
 signal config_restore_requested
+signal config_demand_apply_requested(values: Dictionary)
+signal statistics_requested
 
 const MARGIN := 12.0
 
@@ -32,6 +34,10 @@ var error_overlay: ErrorOverlay
 var operations_panel: OperationsPanel
 var config_dialog: ServiceConfigDialog
 var time_controls: TimeControls
+var statistics_dialog: StatisticsDialog
+## Refresco del panel de estadísticas: uno de cada N refrescos de paneles.
+const STATISTICS_REFRESH_EVERY := 5
+var _statistics_tick := 0
 var _coords_label: Label
 var _attribution: Label
 
@@ -65,6 +71,7 @@ func _ready() -> void:
 	info_panel.overview_requested.connect(func() -> void: overview_requested.emit())
 	info_panel.center_train_requested.connect(func(id: String) -> void: center_train_requested.emit(id))
 	info_panel.hold_train_requested.connect(func(id: String) -> void: hold_train_requested.emit(id))
+	info_panel.statistics_requested.connect(func() -> void: statistics_requested.emit())
 	root.add_child(info_panel)
 
 	var right_of_map := -(StationInfoPanel.WIDTH + 2.0 * MARGIN)
@@ -91,7 +98,11 @@ func _ready() -> void:
 	config_dialog = ServiceConfigDialog.new()
 	config_dialog.apply_requested.connect(func(v: Dictionary) -> void: config_apply_requested.emit(v))
 	config_dialog.restore_defaults_requested.connect(func() -> void: config_restore_requested.emit())
+	config_dialog.demand_apply_requested.connect(func(v: Dictionary) -> void: config_demand_apply_requested.emit(v))
 	root.add_child(config_dialog)
+
+	statistics_dialog = StatisticsDialog.new()
+	root.add_child(statistics_dialog)
 
 	error_overlay = ErrorOverlay.new()
 	error_overlay.set_anchors_preset(Control.PRESET_CENTER)
@@ -130,12 +141,36 @@ func show_simulation(sim: RailSimulation, line_name: String) -> void:
 	operations_panel.show_simulation(sim, line_name)
 
 
+## Indicadores de pasajeros (null si la simulación no tiene pasajeros).
+func show_passengers(ps: PassengerSimulation) -> void:
+	info_panel.show_passengers(ps)
+	if statistics_dialog.visible:
+		_statistics_tick = (_statistics_tick + 1) % STATISTICS_REFRESH_EVERY
+		if _statistics_tick == 0:
+			statistics_dialog.refresh(ps)
+
+
+func open_statistics(ps: PassengerSimulation) -> void:
+	if ps:
+		statistics_dialog.open(ps)
+
+
+func setup_passenger_legend(scenario: DemandScenario) -> void:
+	var stations := PackedStringArray()
+	for l in scenario.station_levels:
+		stations.append(l.name)
+	var vehicles := PackedStringArray()
+	for l in scenario.vehicle_levels:
+		vehicles.append(l.name)
+	legend.setup_passengers(stations, vehicles)
+
+
 func show_clock(clock: SimulationClock) -> void:
 	time_controls.show_clock(clock)
 
 
-func open_config_dialog(rail: RailLine, config: OperationsConfig) -> void:
-	config_dialog.open(rail, config)
+func open_config_dialog(rail: RailLine, config: OperationsConfig, demand: DemandConfig = null) -> void:
+	config_dialog.open(rail, config, demand)
 
 
 func set_pointer_lon_lat(lon_lat: Vector2) -> void:

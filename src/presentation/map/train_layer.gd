@@ -16,6 +16,8 @@ var _drawn: Dictionary = {}
 var _positions: Dictionary = {}  # id -> Vector2 (para selección)
 var _hovered_id := ""
 var _selected_id := ""
+## id -> {fill, color}: ocupación por tren (vacío sin pasajeros).
+var _occupancy: Dictionary = {}
 
 
 func setup(rail: RailLine, car_length_m: float) -> void:
@@ -42,6 +44,12 @@ func set_selected(train_id: String) -> void:
 	if train_id != _selected_id:
 		_selected_id = train_id
 		queue_redraw()
+
+
+## Ocupación por tren ({} para ocultar los medidores).
+func set_occupancy(markers: Dictionary) -> void:
+	_occupancy = markers
+	queue_redraw()
 
 
 func get_train_position(train_id: String) -> Variant:
@@ -95,6 +103,10 @@ func _draw() -> void:
 			_draw_one(_drawn[id], width, id == _hovered_id, false, px)
 	if _drawn.has(_selected_id):
 		_draw_one(_drawn[_selected_id], width, false, true, px)
+	for id: String in _drawn:
+		if _occupancy.has(id):
+			var o: Dictionary = _occupancy[id]
+			MapStyle.draw_occupancy_meter(self, _drawn[id]["pos"], o["fill"], o["color"], px)
 
 
 ## Longitud dibujada: la real del tren (vagones × longitud de vagón) o, con

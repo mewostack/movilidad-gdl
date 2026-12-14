@@ -10,7 +10,7 @@ extends RefCounted
 ## La infraestructura de operación (vía de cada sentido, límites de velocidad
 ## y cantones de bloqueo) también se ajusta aquí: ver docs/OPERATIONS.md.
 
-const SCHEMA_VERSION := 3
+const SCHEMA_VERSION := 4
 
 ## Claves numéricas y sus límites [mínimo, máximo] de validación.
 const NUMERIC_LIMITS := {
@@ -39,6 +39,9 @@ const COMPOSITION_KEY := "fleet_composition"
 const FLEET_LIMITS := [1, 60]
 
 var line_id: String
+## Tipo de unidad (vagón) de la flota: fija su capacidad
+## (data/fleet/vehicle_types.json).
+var vehicle_type_id: String = ""
 var start_date: String
 var day_start_ms: int
 var service_start_ms: int
@@ -105,6 +108,7 @@ func duplicate_config() -> OperationsConfig:
 	var c := OperationsConfig.new()
 	c.apply_values(to_values())
 	c.line_id = line_id
+	c.vehicle_type_id = vehicle_type_id
 	c.start_date = start_date
 	c.day_start_ms = day_start_ms
 	return c
@@ -264,6 +268,7 @@ static func validate_document(doc: Variant) -> PackedStringArray:
 	if ValidationHelpers.require_integer(doc, "schema_version", ctx, errors) and int(doc["schema_version"]) != SCHEMA_VERSION:
 		errors.append("%s: schema_version no soportada (se espera %d)" % [ctx, SCHEMA_VERSION])
 	ValidationHelpers.require_string(doc, "line_id", ctx, errors)
+	ValidationHelpers.require_string(doc, "vehicle_type", ctx, errors)
 	if ValidationHelpers.require_dict(doc, "clock", ctx, errors):
 		var clock: Dictionary = doc["clock"]
 		if typeof(clock.get("start_date")) != TYPE_STRING or not SimTime.is_valid_date(clock["start_date"]):
@@ -286,6 +291,7 @@ static func validate_document(doc: Variant) -> PackedStringArray:
 static func from_document(doc: Dictionary) -> OperationsConfig:
 	var c := OperationsConfig.new()
 	c.line_id = doc["line_id"]
+	c.vehicle_type_id = doc["vehicle_type"]
 	c.start_date = doc["clock"]["start_date"]
 	c.day_start_ms = SimTime.parse_clock(doc["clock"]["day_start_time"])
 	c.apply_values(doc["parameters"])

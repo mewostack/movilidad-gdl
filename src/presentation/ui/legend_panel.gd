@@ -6,6 +6,7 @@ extends PanelContainer
 
 var _body: VBoxContainer
 var _toggle: Button
+var _line_color := Color.WHITE
 
 
 func _init() -> void:
@@ -38,6 +39,7 @@ func _init() -> void:
 
 func setup(network: TransportNetwork) -> void:
 	for line in network.get_lines():
+		_line_color = line.color
 		for level in line.route_levels():
 			_add_row(LegendSwatch.new(LegendSwatch.Kind.ROUTE, line.color, level),
 				"%s · %s" % [line.name, TransportVocabulary.route_level_label(level).to_lower()])
@@ -52,6 +54,40 @@ func setup(network: TransportNetwork) -> void:
 	_add_row(LegendSwatch.new(LegendSwatch.Kind.MUNICIPALITY), "Municipio y límite")
 
 
+## Entradas de pasajeros: halo de espera y medidor de ocupación, con los
+## niveles de servicio del escenario (color y nombre).
+func setup_passengers(station_levels: PackedStringArray, vehicle_levels: PackedStringArray) -> void:
+	_remove_passenger_rows()
+	var mid := PassengerInfo.level_color(1, 4)
+	_add_row(LegendSwatch.new(LegendSwatch.Kind.WAITING, mid, _line_color.to_html(false)), "Personas esperando (tamaño)")
+	_add_levels(station_levels)
+	_add_row(LegendSwatch.new(LegendSwatch.Kind.OCCUPANCY, mid), "Ocupación del tren")
+	_add_levels(vehicle_levels)
+
+
+func _remove_passenger_rows() -> void:
+	for child in _body.get_children():
+		if child.has_meta("passengers"):
+			_body.remove_child(child)
+			child.queue_free()
+
+
+func _add_levels(names: PackedStringArray) -> void:
+	var row := HBoxContainer.new()
+	row.set_meta("passengers", true)
+	row.add_theme_constant_override("separation", 6)
+	var indent := Control.new()
+	indent.custom_minimum_size.x = 38
+	row.add_child(indent)
+	for i in names.size():
+		var chip := StatusChip.new()
+		chip.label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		chip.label.theme_type_variation = UiTheme.CAPTION
+		chip.set_status(names[i], PassengerInfo.level_color(i, names.size()))
+		row.add_child(chip)
+	_body.add_child(row)
+
+
 func _add_row(swatch: Control, text: String) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -59,6 +95,8 @@ func _add_row(swatch: Control, text: String) -> void:
 	var l := UiTheme.label(text, UiTheme.MUTED)
 	l.add_theme_font_size_override("font_size", 12)
 	row.add_child(l)
+	if swatch is LegendSwatch and ((swatch as LegendSwatch).kind == LegendSwatch.Kind.WAITING or (swatch as LegendSwatch).kind == LegendSwatch.Kind.OCCUPANCY):
+		row.set_meta("passengers", true)
 	_body.add_child(row)
 
 

@@ -78,6 +78,18 @@ const TRACK_DETAIL_COLOR := Color(1.0, 1.0, 1.0, 0.6)
 const TRACK_DETAIL_PX := 1.2
 const TRAIN_HIT_RADIUS_PX := 12.0
 
+# --- Pasajeros -----------------------------------------------------------
+## Halo de personas esperando: radio (px) = base + escala·√(esperando/referencia).
+const WAITING_HALO_BASE_PX := 9.0
+const WAITING_HALO_SCALE_PX := 4.0
+const WAITING_HALO_REFERENCE := 50.0
+const WAITING_HALO_MAX_PX := 34.0
+const WAITING_HALO_FILL_ALPHA := 0.22
+const WAITING_HALO_RING_PX := 1.5
+## Medidor de ocupación sobre cada tren (px).
+const OCCUPANCY_METER_SIZE := Vector2(18.0, 5.0)
+const OCCUPANCY_METER_OFFSET_PX := 11.0
+
 
 static func train_color(direction: int) -> Color:
 	return TRAIN_FORWARD if direction > 0 else TRAIN_BACKWARD
@@ -110,6 +122,34 @@ static func draw_train(ci: CanvasItem, center: Vector2, heading: Vector2, length
 		for k in range(1, cars):
 			var c := center - h * half_l + h * (length * k / cars)
 			ci.draw_line(c - n * half_w, c + n * half_w, TRAIN_OUTLINE, 2.5 * px, true)
+
+
+## Radio en píxeles del halo de una estación con `waiting` personas (0 si nadie).
+static func waiting_halo_radius_px(waiting: int) -> float:
+	if waiting <= 0:
+		return 0.0
+	return minf(WAITING_HALO_BASE_PX + WAITING_HALO_SCALE_PX * sqrt(waiting / WAITING_HALO_REFERENCE), WAITING_HALO_MAX_PX)
+
+
+## Halo de personas esperando (tamaño) con el color de su nivel de saturación.
+static func draw_waiting_halo(ci: CanvasItem, center: Vector2, waiting: int, color: Color, px: float) -> void:
+	var r := waiting_halo_radius_px(waiting) * px
+	if r <= 0.0:
+		return
+	ci.draw_circle(center, r, Color(color, WAITING_HALO_FILL_ALPHA), true, -1.0, true)
+	ci.draw_arc(center, r, 0.0, TAU, 48, Color(color, 0.85), WAITING_HALO_RING_PX * px, true)
+
+
+## Medidor de ocupación de un tren: fondo oscuro y relleno proporcional a
+## `fill` (0–1, carga / capacidad máxima) con el color del nivel.
+static func draw_occupancy_meter(ci: CanvasItem, center: Vector2, fill: float, color: Color, px: float) -> void:
+	var s := OCCUPANCY_METER_SIZE * px
+	var r := Rect2(center - Vector2(s.x * 0.5, OCCUPANCY_METER_OFFSET_PX * px + s.y * 0.5), s)
+	ci.draw_rect(r.grow(1.0 * px), TRAIN_OUTLINE)
+	ci.draw_rect(r, Color("#2a3342"))
+	var f := clampf(fill, 0.0, 1.0)
+	if f > 0.0:
+		ci.draw_rect(Rect2(r.position, Vector2(maxf(s.x * f, 1.5 * px), s.y)), color)
 
 
 static func municipality_fill(municipality_id: String) -> Color:

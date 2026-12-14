@@ -1,5 +1,79 @@
 # Changelog
 
+## [0.3.0] — 2026-12-14
+
+Pasajeros y demanda en la Línea 1: modelo híbrido de cohortes y eventos
+discretos, preparado para una red multimodal. Detalle en
+[docs/DEMAND.md](docs/DEMAND.md).
+
+### Añadido
+- **Núcleo de pasajeros** (`src/core/demand/`, lógica pura): cohortes en
+  arreglos paralelos (`CohortStore`) con estados *Generated*, *Waiting*,
+  *Boarding*, *Traveling*, *Completed* y *Unserved*; fusión sólo de grupos
+  equivalentes, división en abordajes parciales y conservación verificada
+  (generados = en camino + esperando + a bordo + completados + no atendidos).
+- **Simulación por eventos discretos** (`PassengerSimulation`, `EventQueue`):
+  generación, llegada al andén, llegada del tren, descenso, fin del viaje,
+  abordaje y salida, con orden fijo dentro del mismo milisegundo; acoplada al
+  paso fijo de 100 ms, con resultados idénticos a 1x, 2x, 5x, 10x y 30x.
+- **Demanda como datos** (`data/demand/linea_1_demanda.json`, provisional):
+  8 franjas horarias, perfiles de día laborable, sábado y domingo, perfiles
+  y pesos de generación y atracción por estación, modelo gravitacional por
+  franja más relaciones origen-destino explícitas, niveles de servicio.
+- **Generación determinista** con semilla (`DeterministicRng`, xoshiro128**
+  portable, un flujo por estación; Poisson exacto) e intensidad ajustable.
+- **Rutas** sobre patrones de servicio independientes del modo
+  (`ServiceNetwork`, `RouteTable`), con formato de varios tramos para los
+  transbordos futuros.
+- **Capacidad por tipo de vehículo** (`data/fleet/vehicle_types.json`,
+  `VehicleType`): nominal y máxima por vagón (provisionales); la capacidad de
+  cada tren = vagones × capacidad del vagón.
+- **Abordaje**: descenso antes del abordaje, nunca por encima de la
+  capacidad máxima, políticas *por orden de llegada* y *proporcional*, «sin
+  lugar al abordar» y abandono tras la espera máxima.
+- **Indicadores** acumulados por día, hora, estación y tren.
+- `RailSimulationListener` y `RailDemandAdapter`: la simulación ferroviaria
+  notifica sin conocer a los pasajeros.
+- **Interfaz**: indicadores de pasajeros del día en el panel general;
+  personas esperando y saturación en la lista de estaciones; sección
+  *Pasajeros* en la ficha de estación (por sentido, por destino, esperas,
+  atendidos) y de tren (ocupación con capacidad nominal y máxima, lugares
+  libres, suben y bajan); halos de espera en las estaciones y medidor de
+  ocupación sobre cada tren en el mapa; panel de **Estadísticas** (demanda y
+  transportados por hora, ocupación media, espera media, estaciones con más
+  demanda y acumulación, viajes completados y pendientes); sección *Demanda
+  de pasajeros* en *Configurar servicio* (intensidad, semilla, política,
+  espera máxima; se guardan en `user://demanda_linea_1.json`); leyenda.
+- `tools/benchmark_passengers.gd`: medición de un día completo con trenes y
+  pasajeros.
+- 49 pruebas nuevas en Godot (215 en total; 7 en Python): cohortes
+  (creación, división 350 → 200 + 150, fusión sólo de equivalentes, listas,
+  auditoría), escenario y matriz OD, RNG con valores de referencia, Poisson,
+  demanda por franja, flujo de pasajeros (abordaje, descenso antes del
+  abordaje, capacidad máxima, FIFO, proporcional, espera, abandono, orden de
+  los eventos), integración con los trenes (conservación, capacidad,
+  equivalencia 1x–30x, semilla, independencia de la operación, sin
+  regresiones en la operación de 0.1/0.2), carga (10 000, 50 000 y
+  100 000 pasajeros) y escena.
+- `run_tests.sh` falla si aparece un `SCRIPT ERROR` en la salida (antes una
+  prueba interrumpida por un error de script podía contarse como superada).
+
+### Cambiado
+- `linea_1_operacion.json` pasa a `schema_version` 4 (nueva clave
+  `vehicle_type`).
+- Las fichas de estación y de tren se desplazan si no caben en la pantalla.
+- README: corregido el número de pruebas (decía 127 y 5; eran 166 y 7).
+- Capturas actualizadas y nuevas (09–12: pasajeros, estación, tren,
+  estadísticas). *Configurar servicio* pasa a dos columnas.
+
+### Limitaciones conocidas
+- Sin transbordos ni rutas multimodales (sólo la Línea 1).
+- La ruta es la única posible en la línea: no hay elección según tiempos.
+- La demanda es un escenario provisional, no una matriz origen-destino
+  medida.
+- Los pasajeros que esperan al terminar el servicio desisten al superar la
+  espera máxima.
+
 ## [0.2.1] — 2026-12-13
 
 Doble vía real, límites de velocidad y señalización de bloqueo de la

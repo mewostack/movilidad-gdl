@@ -13,6 +13,11 @@ var fields: Dictionary = {}  # clave -> Label (expuesto para pruebas)
 var _train_id := ""
 var _swatch: ColorRect
 var hold_button: Button
+## Sección de pasajeros (oculta si la simulación no tiene pasajeros).
+var passengers_box: VBoxContainer
+var occupancy_meter: MeterBar
+var occupancy_chip: StatusChip
+var passenger_fields: Dictionary = {}
 
 
 func _init() -> void:
@@ -61,6 +66,8 @@ func _init() -> void:
 		grid.add_child(v)
 		fields[entry[0]] = v
 
+	_build_passengers()
+
 	add_child(HSeparator.new())
 	var follow := Button.new()
 	follow.name = "CenterTrainButton"
@@ -89,6 +96,52 @@ func show_train(info: Dictionary) -> void:
 		if fields[key].text != text:
 			fields[key].text = text
 	hold_button.disabled = not info.get("can_hold", false)
+	var p: Dictionary = info.get("passengers", {})
+	passengers_box.visible = not p.is_empty()
+	if not p.is_empty():
+		occupancy_meter.set_meter(p["load"], p["maximum"], p["level_color"], p["nominal"])
+		occupancy_meter.tooltip_text = "%s a bordo · nominal %s · máxima %s" % [p["fields"]["onboard"], PassengerInfo.format_count(p["nominal"]), PassengerInfo.format_count(p["maximum"])]
+		occupancy_chip.set_status("Ocupación %s" % p["fields"]["occupancy"].to_lower(), p["level_color"])
+		for key: String in passenger_fields:
+			var text: String = p["fields"][key]
+			if passenger_fields[key].text != text:
+				passenger_fields[key].text = text
+
+
+func _build_passengers() -> void:
+	passengers_box = VBoxContainer.new()
+	passengers_box.name = "TrainPassengers"
+	passengers_box.add_theme_constant_override("separation", 6)
+	passengers_box.visible = false
+	add_child(passengers_box)
+	passengers_box.add_child(HSeparator.new())
+	passengers_box.add_child(UiTheme.label("PASAJEROS", UiTheme.SECTION))
+	occupancy_chip = StatusChip.new()
+	occupancy_chip.name = "OccupancyChip"
+	passengers_box.add_child(occupancy_chip)
+	occupancy_meter = MeterBar.new()
+	occupancy_meter.name = "OccupancyMeter"
+	occupancy_meter.mouse_filter = Control.MOUSE_FILTER_STOP
+	passengers_box.add_child(occupancy_meter)
+	var scale_note := UiTheme.label("La marca indica la capacidad nominal; la barra llena, la máxima.", UiTheme.CAPTION)
+	scale_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	passengers_box.add_child(scale_note)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 6)
+	passengers_box.add_child(grid)
+	for entry in [["onboard", "A bordo"], ["capacity", "Capacidad"], ["available", "Lugares libres"],
+			["last_stop", "Última parada"], ["day_total", "En el día"]]:
+		var k := UiTheme.label(entry[1], UiTheme.MUTED)
+		k.custom_minimum_size.x = 120
+		grid.add_child(k)
+		var v := UiTheme.label("—")
+		v.name = "Passenger_" + entry[0]
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		grid.add_child(v)
+		passenger_fields[entry[0]] = v
 
 
 ## Construye la información visible de un tren (textos ya formateados).

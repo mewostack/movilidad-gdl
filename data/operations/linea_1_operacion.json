@@ -1,6 +1,7 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "line_id": "L1",
+  "vehicle_type": "vagon_tren_ligero",
   "description": "Parámetros de operación predeterminados de la Línea 1. El jugador puede modificarlos desde «Configurar servicio». Ver docs/OPERATIONS.md.",
   "clock": {
     "start_date": "2027-01-04",

@@ -1,4 +1,4 @@
-# Arquitectura — Movilidad GDL v0.2
+# Arquitectura — Movilidad GDL v0.3
 
 ## Objetivos de diseño
 
@@ -14,14 +14,15 @@
 
 ## Capas
 
-| Capa (requisito) | Ubicación | Responsabilidad en v0.2 |
+| Capa (requisito) | Ubicación | Responsabilidad en v0.3 |
 |---|---|---|
 | 1. Presentación gráfica | `src/presentation/map/` | Cámara, capas de dibujo, estilo, interacción con el mapa |
 | 2. Datos geográficos | `src/core/geo/`, `src/core/map/`, `data/map/` | Proyección, GeoJSON de municipios/vialidad/vías |
 | 3. Infraestructura de transporte | `src/core/transport/`, `data/transport/` | Modelo de líneas y estaciones, validación, repositorio |
 | 4. Motor de simulación | `src/core/simulation/`, `data/operations/` | Reloj, trazado operativo, flota, programación de salidas y movimiento de trenes |
+| 4b. Pasajeros y demanda | `src/core/demand/`, `src/core/transport/vehicle_type*.gd`, `data/demand/`, `data/fleet/` | Escenario de demanda, matriz OD, generación, cohortes, eventos discretos, abordaje e indicadores |
 | 5. Economía | *(no existe aún)* | Llega en 0.5 |
-| 6. Interfaz de administración | `src/presentation/ui/` | HUD: barra con reloj y controles de tiempo, panel de operación, panel de estación/tren, diálogo de configuración, leyenda |
+| 6. Interfaz de administración | `src/presentation/ui/` | HUD: barra con reloj y controles de tiempo, panel de operación, panel de estación/tren con pasajeros, indicadores del día, estadísticas, diálogo de configuración, leyenda |
 
 `src/app/` contiene la composición (`main.gd`), la configuración
 (`app_config.gd`) y `SimulationRunner`, el único nodo que hace avanzar la
@@ -100,6 +101,46 @@ SimulationRunner (Node, _process) ──señales──► main.gd ─► TrainLa
 
 La simulación no conoce nodos, escenas ni la interfaz. La presentación lee
 `fleet.units` y el reloj, y dibuja con interpolación dentro del paso.
+
+## Pasajeros y demanda (v0.3)
+
+Detalle del modelo y de sus parámetros en [DEMAND.md](DEMAND.md).
+
+```
+data/demand/linea_1_demanda.json ─► DemandRepository ─► DemandScenario + DemandConfig
+data/fleet/vehicle_types.json    ─► VehicleTypeCatalog ─► VehicleType (capacidad por vagón)
+TransitLine ─► ServiceNetwork (paradas + patrones) ─► RouteTable (rutas por tramos)
+
+PassengerSimulation
+  ├─ EventQueue        (montículo binario: instante, tipo, secuencia)
+  ├─ OdMatrix          (relaciones del día por franja; gravitacional + explícitas)
+  ├─ DemandGenerator   (un DeterministicRng por estación, Poisson por intervalo)
+  ├─ CohortStore       (cohortes en arreglos paralelos, colas de andén y de vehículo)
+  └─ DemandStatistics  (acumuladores por día, hora, estación)
+        ▲ vehicle_arrival / vehicle_departure / advance_to
+RailDemandAdapter (RailSimulationListener) ◄── avisos de RailSimulation en cada paso,
+                                               salida de terminal, llegada y salida de estación
+        │ lectura
+main.gd ─► PassengerInfo ─► StationInfoPanel, TrainInfoView, StatisticsDialog,
+                            StationLayer (halos), TrainLayer (ocupación)
+```
+
+| Clase | Responsabilidad |
+|---|---|
+| `RailSimulationListener` | Interfaz de observador de la simulación ferroviaria (inicio de día, paso, inicio de viaje, llegada y salida de estación). |
+| `VehicleType` / `VehicleTypeCatalog` | Capacidad sentada, nominal y máxima por unidad de capacidad (vagón), validación del catálogo. |
+| `DemandScenario` / `DemandRepository` / `DemandConfig` | Escenario (franjas, perfiles de día y estación, pesos, relaciones, niveles de servicio), validación contra la red, ajustes del jugador. |
+| `ServiceNetwork` | Paradas y patrones de servicio de cualquier modo (secuencia ordenada de paradas y distancias). |
+| `RouteTable` | Ruta de cada par origen-destino como tramos (patrón, subida, bajada); un tramo en 0.3. |
+| `OdMatrix` | Viajes del día por relación y franja. |
+| `DeterministicRng` | xoshiro128** portable (32 bits), uniforme, Poisson. |
+| `DemandGenerator` | Viajes de una estación en un intervalo y reparto por destino. |
+| `EventQueue` | Cola de prioridad de eventos en arreglos empaquetados. |
+| `CohortStore` | Cohortes (estructura de arreglos), listas enlazadas, fusión, división, contadores por estado y auditoría. |
+| `DemandStatistics` | Acumuladores de indicadores por día, hora y estación. |
+| `PassengerSimulation` | Orquesta los eventos: generación, llegada al andén, descenso, abordaje (FIFO o proporcional), salida, abandono; consultas para la interfaz. |
+| `RailDemandAdapter` | Traduce los avisos de `RailSimulation` en eventos de pasajeros (tren = vehículo, sentido = patrón). |
+| `PassengerInfo` | (presentación) Textos y valores listos para la interfaz, sin modificar la simulación. |
 
 ## Decisiones (ADR resumidos)
 
@@ -193,6 +234,42 @@ andén por vía y una cochera; la entrada a la terminal exige reservar andén.
 del radio medido sobre la vía real y de un parámetro de juego (aceleración
 lateral admisible). Los límites por tramo son configurables.
 
+**ADR-15. Cohortes en lugar de agentes.** Simular un objeto por pasajero
+(≈ 145 000 al día) en GDScript costaría memoria y tiempo sin aportar
+decisiones individuales que el juego use todavía. Una cohorte agrupa a
+quienes son indistinguibles para el modelo (misma ruta, tramo y estado) y
+se divide sólo cuando el abordaje lo exige. Los grupos vivos se mantienen
+en unos pocos miles en hora punta (ver *Rendimiento*). Los datos viven en
+arreglos paralelos (`CohortStore`) y no en objetos, para poder portarlos
+tal cual a Rust.
+
+**ADR-16. Eventos discretos acoplados al paso fijo.** Los pasajeros no
+avanzan por fotograma: `PassengerSimulation` procesa una cola de eventos
+hasta el instante de cada paso de 100 ms de la simulación ferroviaria. Así
+el resultado es el mismo a cualquier velocidad y con cualquier tasa de
+fotogramas (las pruebas lo verifican a 1x, 2x, 5x, 10x y 30x), y los eventos
+del mismo milisegundo tienen un orden fijo (descenso antes que abordaje).
+
+**ADR-17. Aleatoriedad propia y por estación.** No se usa el generador del
+motor: `DeterministicRng` (xoshiro128**) sólo usa aritmética de 32 bits,
+así que una implementación en Rust da la misma secuencia (las pruebas fijan
+valores de referencia, comprobados con una implementación independiente en
+Python). Cada estación tiene su flujo, de modo que la demanda de una
+estación no depende de la operación ni del orden de los eventos.
+
+**ADR-18. Observador en lugar de dependencia.** La simulación ferroviaria
+no conoce a los pasajeros: notifica a `RailSimulationListener`s. El
+`RailDemandAdapter` no guarda referencia a la simulación (evita un ciclo de
+`RefCounted`). Un BRT o un alimentador se acoplarían con su propio
+adaptador al mismo `PassengerSimulation`.
+
+**ADR-19. Demanda como datos.** Franjas, perfiles, pesos, relaciones y
+niveles de servicio están en `data/demand/` con validación al cargar. Los
+valores son provisionales y lo indica el propio archivo (`status`); sólo
+el total diario de un día laborable toma como referencia una cifra
+publicada. Una matriz OD real se podría cargar como relaciones explícitas
+sin cambiar el motor.
+
 ## Integración futura del motor en Rust
 
 `RailSimulation` y sus clases auxiliares son la frontera prevista. El plan
@@ -212,12 +289,75 @@ lateral admisible). Los límites por tramo son configurables.
    especificación ejecutable: la versión Rust debe producir los mismos
    eventos y tiempos.
 
+### Propuesta para el modelo de pasajeros (no implementada)
+
+El núcleo de pasajeros ya está escrito para portarse sin rediseño:
+
+1. `CohortStore`, `EventQueue`, `DemandStatistics` y las tablas de
+   `RouteTable`/`OdMatrix` son arreglos paralelos de enteros y flotantes:
+   pasan a `Vec<i32>`/`Vec<i64>`/`Vec<f64>` en una estructura Rust.
+2. `DeterministicRng` usa sólo aritmética de 32 bits y ya tiene valores de
+   referencia: la versión Rust debe reproducirlos bit a bit.
+3. Una clase GDExtension `PassengerSimulation` expondría la misma API
+   (`set_vehicles`, `reset`, `advance_to`, `vehicle_arrival`,
+   `vehicle_departure`, `set_vehicle_pattern` y las consultas que usa
+   `PassengerInfo`). `RailDemandAdapter` y la interfaz no cambiarían.
+4. Las pruebas de `test_passenger_*.gd` y `test_demand_model.gd` serían la
+   especificación ejecutable.
+
+Con las mediciones actuales (ver abajo) la migración no es necesaria para
+la Línea 1; lo será cuando la red tenga varias líneas y modos con
+transbordos (millones de viajes al día), momento en que conviene migrar
+primero los pasajeros, que escalan con la demanda, y después los trenes.
+
 ## Rendimiento (referencia)
 
-- Carga y validación de todos los datos (≈5.6 MB de GeoJSON): ≈ 0.6 s (medido en headless, CPU de servidor).
-- Simulación de un día completo de la Línea 1 (04:55 → 24:00, 16 unidades,
-  doble vía, límites y bloqueo): ≈ 50 s en headless, ≈ 80 µs por paso en
-  hora punta.
+Mediciones en modo headless, Godot 4.4.1, CPU de servidor (Intel Xeon,
+4 núcleos), un hilo. Son de una máquina concreta: repítelas con las
+herramientas indicadas.
+
+- Carga y validación de todos los datos (≈5.6 MB de GeoJSON): ≈ 0.6 s.
 - Construcción de las dos vías y su curvatura: ≈ 40 ms.
-- Ejecución completa de las 166 pruebas de Godot: ≈ 2 min (headless); la
-  mayor parte son jornadas simuladas.
+- Simulación ferroviaria de un día completo (04:55 → 24:00, 16 unidades,
+  doble vía, límites y bloqueo): ≈ 52 s, ≈ 80 µs por paso en hora punta.
+
+### Pasajeros: día completo con trenes (`tools/benchmark_passengers.gd`)
+
+Un proceso por tamaño (`--sizes=N`); demanda del día laborable escalada
+con la intensidad. «Pasajeros» es el tiempo dentro del avance de los
+pasajeros en cada paso; «Memoria» es el pico de memoria estática añadida
+durante el día (trenes y pasajeros).
+
+| Pasajeros objetivo | Generados | Día completo (s) | Pasajeros (s) | Memoria (MiB) | Grupos activos (pico) | Grupos creados | Eventos |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| sólo trenes | — | 52.2 | — | 0.49 | — | — | — |
+| 10 000 | 9 937 | 54.4 | 1.56 | 1.02 | 350 | 9 677 | 65 267 |
+| 50 000 | 49 644 | 56.0 | 2.32 | 1.15 | 1 063 | 43 843 | 101 501 |
+| 100 000 | 100 486 | 56.4 | 3.05 | 1.19 | 1 494 | 80 091 | 138 111 |
+| 145 000 | 144 890 | 56.9 | 3.59 | 1.20 | 1 752 | 107 085 | 165 228 |
+
+Con la demanda base (145 000 viajes) los pasajeros cuestan ≈ 3.6 s por
+día, unos 5 µs por paso de 100 ms de media: a 30x (5 pasos por fotograma)
+son unos 25 µs por fotograma. Los grupos activos crecen mucho más despacio
+que los pasajeros (≈ 1 750 en el pico para 145 000 viajes) porque las
+llegadas equivalentes se fusionan (≈ 57 000 fusiones al día) y los grupos
+completados se liberan.
+
+### Pasajeros sin trenes (`tests/unit/test_passenger_load.gd`)
+
+Servicio sintético (un vehículo cada 6 min por sentido), día completo,
+sólo el modelo de pasajeros. Las tres cargas se ejecutan en el mismo
+proceso, así que la memoria de las dos últimas refleja la reutilización
+del asignador (sólo es una cota del crecimiento).
+
+| Pasajeros objetivo | Generados | Tiempo (ms) | Memoria (MiB) | Grupos activos (pico) | Grupos creados | Eventos |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10 000 | 9 937 | 700 | 0.95 | 419 | 9 677 | 71 193 |
+| 50 000 | 49 644 | 1 348 | 1.10 | 1 260 | 43 843 | 107 430 |
+| 100 000 | 100 486 | 1 962 | 1.12 | 1 761 | 80 091 | 144 034 |
+
+### Pruebas
+
+- Suite completa de Godot: ≈ 4 min en headless; la mayor parte son
+  jornadas simuladas (las pruebas de integración de pasajeros simulan
+  varias mañanas con trenes).

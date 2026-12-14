@@ -4,12 +4,15 @@ extends PanelContainer
 ##  - Sin selección: resumen de la línea y lista de estaciones (diagrama).
 ##  - Con selección: ficha de la estación (línea, orden, tipo, posición,
 ##    estaciones anterior y siguiente) con acciones de navegación.
+##  - Con pasajeros: indicadores del día en el resumen, personas esperando
+##    en la lista y sección «Pasajeros» en la ficha de la estación.
 
 signal station_requested(station_id: String)
 signal center_requested(station_id: String)
 signal overview_requested
 signal center_train_requested(train_id: String)
 signal hold_train_requested(train_id: String)
+signal statistics_requested
 
 const WIDTH := 340.0
 
@@ -17,6 +20,9 @@ var _network: TransportNetwork
 var _content: VBoxContainer
 var _rows: Dictionary = {}  # station_id -> StationListRow
 var _current_station_id := ""
+## Fichas de estación y de tren, desplazables si no caben en la pantalla.
+var _detail_scroll: ScrollContainer
+var _detail_box: VBoxContainer
 
 ## Referencias a la ficha (expuestas para pruebas de integración).
 var detail_view: VBoxContainer
@@ -28,6 +34,8 @@ var fields: Dictionary = {}  # clave -> Label con el valor
 var previous_button: Button
 var next_button: Button
 var train_view: TrainInfoView
+var passenger_kpis: PassengerKpiView
+var station_passengers: StationPassengersView
 
 
 func _init() -> void:
@@ -45,12 +53,24 @@ func _init() -> void:
 func setup(network: TransportNetwork) -> void:
 	_network = network
 	_build_overview()
+	_detail_scroll = ScrollContainer.new()
+	_detail_scroll.name = "DetailScroll"
+	_detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_content.add_child(_detail_scroll)
+	var scroll_margin := MarginContainer.new()
+	scroll_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_margin.add_theme_constant_override("margin_right", 14)  # espacio para la barra de desplazamiento
+	_detail_scroll.add_child(scroll_margin)
+	_detail_box = VBoxContainer.new()
+	_detail_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_margin.add_child(_detail_box)
 	_build_detail()
 	train_view = TrainInfoView.new()
 	train_view.back_requested.connect(func() -> void: overview_requested.emit())
 	train_view.follow_requested.connect(func(id: String) -> void: center_train_requested.emit(id))
 	train_view.hold_requested.connect(func(id: String) -> void: hold_train_requested.emit(id))
-	_content.add_child(train_view)
+	_detail_box.add_child(train_view)
 	show_overview()
 
 
@@ -63,11 +83,13 @@ func show_overview() -> void:
 	overview_view.visible = true
 	detail_view.visible = false
 	train_view.visible = false
+	_detail_scroll.visible = false
 	_update_row_selection()
 
 
 func show_station(station: Station) -> void:
 	var line := _network.line_of(station)
+	var previous_id := _current_station_id
 	_current_station_id = station.id
 	var prev := _network.get_previous_station(station)
 	var next := _network.get_next_station(station)
@@ -86,24 +108,55 @@ func show_station(station: Station) -> void:
 
 	_set_neighbour_button(previous_button, prev, "— (terminal)")
 	_set_neighbour_button(next_button, next, "— (terminal)")
+	var was_station := detail_view.visible and _detail_scroll.visible
 	overview_view.visible = false
 	detail_view.visible = true
 	train_view.visible = false
+	_detail_scroll.visible = true
+	if not was_station or previous_id != station.id:
+		_detail_scroll.scroll_vertical = 0
 	_update_row_selection()
 
 
 ## Muestra (o actualiza) la ficha de un tren. `info` = TrainInfoView.describe().
 func show_train(info: Dictionary) -> void:
 	_current_station_id = ""
+	var was_train: bool = train_view.visible and train_view.train_id() == info["id"]
 	train_view.show_train(info)
 	overview_view.visible = false
 	detail_view.visible = false
 	train_view.visible = true
+	_detail_scroll.visible = true
+	if not was_train:
+		_detail_scroll.scroll_vertical = 0
 	_update_row_selection()
 
 
 func is_showing_train() -> bool:
 	return train_view.visible
+
+
+## Actualiza los indicadores de pasajeros (o los oculta si no hay).
+func show_passengers(ps: PassengerSimulation) -> void:
+	passenger_kpis.visible = ps != null
+	if ps == null:
+		station_passengers.visible = false
+		for id: String in _rows:
+			(_rows[id] as StationListRow).set_waiting(-1, Color.WHITE, "")
+		return
+	if overview_view.visible:
+		passenger_kpis.show_info(PassengerInfo.overview(ps))
+		var markers := PassengerInfo.station_markers(ps)
+		for id: String in _rows:
+			var m: Dictionary = markers.get(id, {})
+			if m.is_empty():
+				(_rows[id] as StationListRow).set_waiting(-1, Color.WHITE, "")
+			else:
+				(_rows[id] as StationListRow).set_waiting(m["waiting"], m["color"], m["level"])
+	var stop := ps.network.stop_index(_current_station_id) if not _current_station_id.is_empty() else -1
+	station_passengers.visible = stop >= 0
+	if stop >= 0 and detail_view.visible:
+		station_passengers.show_info(PassengerInfo.station(ps, stop))
 
 
 # -------------------------------------------------------------------------
@@ -125,6 +178,10 @@ func _build_overview() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	overview_view.add_child(hint)
 	overview_view.add_child(HSeparator.new())
+	passenger_kpis = PassengerKpiView.new()
+	passenger_kpis.visible = false
+	passenger_kpis.statistics_requested.connect(func() -> void: statistics_requested.emit())
+	overview_view.add_child(passenger_kpis)
 	overview_view.add_child(UiTheme.label("ESTACIONES", UiTheme.SECTION))
 
 	var scroll := ScrollContainer.new()
@@ -147,7 +204,7 @@ func _build_detail() -> void:
 	detail_view = VBoxContainer.new()
 	detail_view.name = "Detail"
 	detail_view.add_theme_constant_override("separation", 8)
-	_content.add_child(detail_view)
+	_detail_box.add_child(detail_view)
 
 	var back := Button.new()
 	back.text = "‹  Volver a la línea"
@@ -173,6 +230,9 @@ func _build_detail() -> void:
 	order_label = UiTheme.label("", UiTheme.MUTED)
 	detail_view.add_child(order_label)
 	detail_view.add_child(HSeparator.new())
+	station_passengers = StationPassengersView.new()
+	station_passengers.visible = false
+	detail_view.add_child(station_passengers)
 
 	detail_view.add_child(UiTheme.label("DATOS DE LA ESTACIÓN", UiTheme.SECTION))
 	var grid := GridContainer.new()

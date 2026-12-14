@@ -3,11 +3,11 @@ extends Control
 ## Muestra gráfica de un elemento del mapa, dibujada con el mismo estilo
 ## (MapStyle) que el mapa para que la leyenda nunca se desincronice.
 
-enum Kind { ROUTE, STATION, TERMINAL, ROAD, CONTEXT_RAIL, MUNICIPALITY, TRAIN }
+enum Kind { ROUTE, STATION, TERMINAL, ROAD, CONTEXT_RAIL, MUNICIPALITY, TRAIN, WAITING, OCCUPANCY }
 
 var kind: Kind
 var color: Color
-var variant: String  # nivel del trazado o clase de vialidad
+var variant: String  # nivel del trazado, clase de vialidad o color de la línea (halo)
 
 
 func _init(p_kind: Kind, p_color: Color = Color.WHITE, p_variant: String = "") -> void:
@@ -36,6 +36,12 @@ func _draw() -> void:
 		Kind.TRAIN:
 			var dir := 1 if variant == "forward" else -1
 			MapStyle.draw_train(self, Vector2(size.x * 0.5, cy), Vector2(dir, 0), 26.0, MapStyle.TRAIN_WIDTH_PX, MapStyle.train_color(dir), false, false, 1.0)
+		Kind.WAITING:
+			MapStyle.draw_waiting_halo(self, Vector2(size.x * 0.5, cy), int(MapStyle.WAITING_HALO_REFERENCE), color, 0.8)
+			MapStyle.draw_station_marker(self, Vector2(size.x * 0.5, cy), Color(variant) if not variant.is_empty() else Color.WHITE, false, false, false, 0.8)
+		Kind.OCCUPANCY:
+			MapStyle.draw_train(self, Vector2(size.x * 0.5, cy + 4), Vector2(1, 0), 26.0, MapStyle.TRAIN_WIDTH_PX, MapStyle.train_color(1), false, false, 1.0)
+			MapStyle.draw_occupancy_meter(self, Vector2(size.x * 0.5, cy + 4), 0.6, color, 1.0)
 		Kind.MUNICIPALITY:
 			var r := Rect2(Vector2(4, 2), Vector2(size.x - 8, size.y - 4))
 			draw_rect(r, MapStyle.municipality_fill("guadalajara"))

@@ -33,6 +33,8 @@ var departures: Array[ServiceSchedule.Departure] = []
 ## Registro de eventos (sólo si `record_events` es true).
 var record_events := false
 var events: Array[Dictionary] = []
+## Observadores (p. ej. la demanda de pasajeros). Ver RailSimulationListener.
+var listeners: Array[RailSimulationListener] = []
 
 var departures_done := 0
 var departures_missed := 0
@@ -78,6 +80,19 @@ func reset_day() -> void:
 	fleet.create_units(rail.line_id, config)
 	_reindex()
 	_start_service_day()
+	for l in listeners:
+		l.on_day_start(self)
+
+
+## Añade un observador. No lo notifica del día en curso: quien lo añade
+## decide cuándo sincronizarse (p. ej. llamando a su on_day_start).
+func add_listener(listener: RailSimulationListener) -> void:
+	if not listeners.has(listener):
+		listeners.append(listener)
+
+
+func remove_listener(listener: RailSimulationListener) -> void:
+	listeners.erase(listener)
 
 
 ## Sustituye la configuración (p. ej. desde la UI) y reinicia el día.
@@ -114,6 +129,8 @@ func step() -> void:
 	for unit in fleet.units:
 		_update_unit(unit, dt)
 	_dispatch_due_departures()
+	for l in listeners:
+		l.on_step(self)
 
 
 ## Retiene un tren en viaje durante `seconds` (incidencia): frena hasta
@@ -260,6 +277,8 @@ func _on_new_day() -> void:
 		fleet.create_units(rail.line_id, config)
 		_reindex()
 	_start_service_day()
+	for l in listeners:
+		l.on_new_day(self)
 
 
 func _dispatch_due_departures() -> void:
@@ -314,6 +333,8 @@ func _start_trip(unit: TrainUnit, dep: ServiceSchedule.Departure) -> void:
 	_departure_log[dep.direction] = log
 	_mark(unit)
 	_log(EVENT_DEPARTURE, unit.id, dep.origin_index, dep.direction)
+	for l in listeners:
+		l.on_trip_start(self, _unit_index[unit.id], unit)
 
 
 func _update_unit(unit: TrainUnit, dt: float) -> void:
@@ -336,6 +357,8 @@ func _update_unit(unit: TrainUnit, dt: float) -> void:
 				unit.state = TrainUnit.State.RUNNING
 				unit.next_station_index = unit.station_index + unit.direction
 				_log(EVENT_STATION_DEPARTURE, unit.id, unit.station_index, unit.direction)
+				for l in listeners:
+					l.on_station_departure(self, _unit_index[unit.id], unit)
 		TrainUnit.State.RUNNING:
 			_move(unit, dt)
 
@@ -373,6 +396,8 @@ func _move(unit: TrainUnit, dt: float) -> void:
 	unit.station_index = unit.next_station_index
 	unit.next_station_index = -1
 	_log(EVENT_ARRIVAL, unit.id, unit.station_index, unit.direction)
+	for l in listeners:
+		l.on_station_arrival(self, _unit_index[unit.id], unit)
 	if unit.station_index == rail.destination_index(unit.direction):
 		_release_blocks(unit)
 		_arrive_at_terminal(unit)

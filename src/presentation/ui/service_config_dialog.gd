@@ -2,9 +2,12 @@ class_name ServiceConfigDialog
 extends Control
 ## Diálogo modal para configurar el servicio de una línea: horario,
 ## frecuencia, composición de la flota (trenes por número de vagones),
-## velocidades, tiempos y vía (sentido de circulación, curvas y cantones).
+## velocidades, tiempos, vía (sentido de circulación, curvas y cantones) y
+## demanda de pasajeros (intensidad, semilla, abordaje y espera máxima).
 ## Calcula en vivo la duración del viaje y los trenes necesarios.
 
+## Se emite antes que apply_requested cuando hay pasajeros.
+signal demand_apply_requested(values: Dictionary)
 signal apply_requested(values: Dictionary)
 signal restore_defaults_requested
 
@@ -13,6 +16,9 @@ const CAPTION_WIDTH := 220.0
 var _rail: RailLine
 var _running_side: OptionButton
 var _base_config: OperationsConfig
+var _base_demand: DemandConfig
+var _policy: OptionButton
+var _demand_box: VBoxContainer
 var _inputs: Dictionary = {}  # clave -> SpinBox (horas: [SpinBox h, SpinBox m]; flota: "cars_N")
 var _fleet_grid: GridContainer
 var fleet_total_label: Label
@@ -37,7 +43,7 @@ func _init() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 520
+	panel.custom_minimum_size.x = 1000
 	center.add_child(panel)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -52,11 +58,25 @@ func _init() -> void:
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(intro)
 
+	# Dos columnas: servicio y flota | vía y demanda.
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 28)
+	box.add_child(columns)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 10)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(left)
+	columns.add_child(VSeparator.new())
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 10)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(right)
+
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 6)
-	box.add_child(grid)
+	left.add_child(grid)
 	_add_time_row(grid, "service_start", "Inicio del servicio")
 	_add_time_row(grid, "service_end", "Última salida")
 	_add_row(grid, "headway_s", "Intervalo entre trenes (min)", 1.0, 60.0, 0.5)
@@ -65,25 +85,24 @@ func _init() -> void:
 	_add_row(grid, "dwell_time_s", "Tiempo de parada (s)", 0, 300, 1)
 	_add_row(grid, "terminal_layover_s", "Regulación en terminales (min)", 0.0, 30.0, 0.5)
 
-	box.add_child(HSeparator.new())
-	box.add_child(UiTheme.label("FLOTA · TRENES POR NÚMERO DE VAGONES", UiTheme.SECTION))
+	left.add_child(HSeparator.new())
+	left.add_child(UiTheme.label("FLOTA · TRENES POR NÚMERO DE VAGONES", UiTheme.SECTION))
 	_fleet_grid = GridContainer.new()
 	_fleet_grid.name = "FleetGrid"
 	_fleet_grid.columns = 2
 	_fleet_grid.add_theme_constant_override("h_separation", 12)
 	_fleet_grid.add_theme_constant_override("v_separation", 6)
-	box.add_child(_fleet_grid)
+	left.add_child(_fleet_grid)
 	fleet_total_label = UiTheme.label("", UiTheme.MUTED)
 	fleet_total_label.name = "FleetTotalLabel"
-	box.add_child(fleet_total_label)
+	left.add_child(fleet_total_label)
 
-	box.add_child(HSeparator.new())
-	box.add_child(UiTheme.label("VÍA Y SEÑALIZACIÓN", UiTheme.SECTION))
+	right.add_child(UiTheme.label("VÍA Y SEÑALIZACIÓN", UiTheme.SECTION))
 	var track_grid := GridContainer.new()
 	track_grid.columns = 2
 	track_grid.add_theme_constant_override("h_separation", 12)
 	track_grid.add_theme_constant_override("v_separation", 6)
-	box.add_child(track_grid)
+	right.add_child(track_grid)
 	var side_caption := UiTheme.label("Circulación", UiTheme.MUTED)
 	side_caption.custom_minimum_size.x = CAPTION_WIDTH
 	track_grid.add_child(side_caption)
@@ -95,6 +114,30 @@ func _init() -> void:
 	track_grid.add_child(_running_side)
 	_add_row(track_grid, "lateral_acceleration_mps2", "Aceleración lateral en curva (m/s²)", 0.3, 1.5, 0.05)
 	_add_row(track_grid, "max_block_length_m", "Longitud máxima de cantón (m)", 100, 5000, 50)
+
+	_demand_box = VBoxContainer.new()
+	_demand_box.name = "DemandSection"
+	_demand_box.add_theme_constant_override("separation", 10)
+	right.add_child(_demand_box)
+	_demand_box.add_child(HSeparator.new())
+	_demand_box.add_child(UiTheme.label("DEMANDA DE PASAJEROS", UiTheme.SECTION))
+	var demand_grid := GridContainer.new()
+	demand_grid.columns = 2
+	demand_grid.add_theme_constant_override("h_separation", 12)
+	demand_grid.add_theme_constant_override("v_separation", 6)
+	_demand_box.add_child(demand_grid)
+	_add_row(demand_grid, "demand_intensity", "Intensidad de la demanda (%)", 0, 500, 5)
+	_add_row(demand_grid, "demand_seed", "Semilla aleatoria", 0, 2147483647, 1)
+	var policy_caption := UiTheme.label("Abordaje con el tren lleno", UiTheme.MUTED)
+	policy_caption.custom_minimum_size.x = CAPTION_WIDTH
+	demand_grid.add_child(policy_caption)
+	_policy = OptionButton.new()
+	_policy.name = "Input_boarding_policy"
+	_policy.add_item("Por orden de llegada")
+	_policy.add_item("Proporcional entre grupos")
+	_policy.item_selected.connect(func(_i: int) -> void: _refresh())
+	demand_grid.add_child(_policy)
+	_add_row(demand_grid, "demand_max_wait", "Espera máxima (min)", 5, 240, 1)
 
 	summary_label = UiTheme.label("", UiTheme.MUTED)
 	summary_label.name = "SummaryLabel"
@@ -128,9 +171,16 @@ func _init() -> void:
 	box.add_child(buttons)
 
 
-func open(rail: RailLine, config: OperationsConfig) -> void:
+func open(rail: RailLine, config: OperationsConfig, demand: DemandConfig = null) -> void:
 	_rail = rail
 	_base_config = config
+	_base_demand = demand
+	_demand_box.visible = demand != null
+	if demand:
+		_inputs["demand_intensity"].set_value_no_signal(demand.intensity * 100.0)
+		_inputs["demand_seed"].set_value_no_signal(demand.rng_seed)
+		_policy.select(maxi(demand.policy_index(), 0))
+		_inputs["demand_max_wait"].set_value_no_signal(demand.max_wait_s / 60.0)
 	var v := config.to_values()
 	for key in ["service_start", "service_end"]:
 		var hm: PackedStringArray = (v[key] as String).split(":")
@@ -166,6 +216,18 @@ func current_values() -> Dictionary:
 	return v
 
 
+## Valores de demanda del formulario en el formato de DemandConfig ({} sin pasajeros).
+func current_demand_values() -> Dictionary:
+	if _base_demand == null:
+		return {}
+	var v := _base_demand.to_values()
+	v["intensity"] = snappedf(_inputs["demand_intensity"].value / 100.0, 0.01)
+	v["seed"] = int(_inputs["demand_seed"].value)
+	v["boarding_policy"] = DemandConfig.BOARDING_POLICIES[maxi(_policy.selected, 0)]
+	v["max_wait_s"] = int(round(_inputs["demand_max_wait"].value * 60.0))
+	return v
+
+
 func set_value(key: String, value: float) -> void:
 	var input: Variant = _inputs[key]
 	(input as SpinBox).value = value
@@ -177,6 +239,8 @@ func _refresh() -> void:
 		return
 	var values := current_values()
 	var errors := OperationsConfig.validate_values(values)
+	if _base_demand:
+		errors.append_array(DemandConfig.validate_values(current_demand_values()))
 	var trains := 0
 	var cars_total := 0
 	for entry: Dictionary in values[OperationsConfig.COMPOSITION_KEY]:
@@ -204,9 +268,15 @@ func _refresh() -> void:
 
 func _on_apply() -> void:
 	var values := current_values()
-	if OperationsConfig.validate_values(values).is_empty():
-		apply_requested.emit(values)
-		hide()
+	if not OperationsConfig.validate_values(values).is_empty():
+		return
+	if _base_demand:
+		var demand := current_demand_values()
+		if not DemandConfig.validate_values(demand).is_empty():
+			return
+		demand_apply_requested.emit(demand)
+	apply_requested.emit(values)
+	hide()
 
 
 func _add_row(grid: GridContainer, key: String, caption: String, min_v: float, max_v: float, step: float) -> void:

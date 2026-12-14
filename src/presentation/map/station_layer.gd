@@ -8,6 +8,8 @@ var _markers: Array[Dictionary] = [] # {id, name, pos, color, terminal}
 var _hovered_id := ""
 var _selected_id := ""
 var _font: Font
+## id -> {waiting, color}: personas esperando por estación (vacío sin pasajeros).
+var _waiting: Dictionary = {}
 
 
 func setup(stations: Array[Station], network: TransportNetwork, projection: GeoProjection) -> void:
@@ -41,6 +43,12 @@ func set_selected(station_id: String) -> void:
 		queue_redraw()
 
 
+## Personas esperando y color de saturación por estación ({} para ocultar).
+func set_waiting(markers: Dictionary) -> void:
+	_waiting = markers
+	queue_redraw()
+
+
 func get_station_position(station_id: String) -> Variant:
 	return _positions.get(station_id)
 
@@ -52,6 +60,10 @@ func station_at(world_point: Vector2) -> String:
 
 func _draw() -> void:
 	var px := 1.0 / _zoom
+	for id: String in _waiting:
+		if _positions.has(id):
+			var w: Dictionary = _waiting[id]
+			MapStyle.draw_waiting_halo(self, _positions[id], w["waiting"], w["color"], px)
 	var selected_marker := {}
 	for m in _markers:
 		if m["id"] == _selected_id:

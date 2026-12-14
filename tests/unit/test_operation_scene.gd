@@ -6,6 +6,7 @@ extends TestCase
 ## Para no depender del tiempo real, la simulación se adelanta con
 ## run_until() mientras el reloj está en pausa.
 
+const DEMAND_OVERRIDE_PATH := "user://test_operacion/demanda.json"
 const OVERRIDE_PATH := "user://test_operacion/override.json"
 
 var main: Node
@@ -14,18 +15,21 @@ var _previous_root_size: Vector2i
 
 func before_each() -> void:
 	OperationsRepository.clear_overrides(OVERRIDE_PATH)
+	DemandRepository.clear_overrides(DEMAND_OVERRIDE_PATH)
 	# En modo headless la ventana mide 64×64; se usa un tamaño realista para
 	# que los paneles no cubran el mapa al simular clics.
 	_previous_root_size = tree.root.size
 	tree.root.size = Vector2i(1600, 900)
 	main = load("res://scenes/main.tscn").instantiate()
 	main.operations_override_path = OVERRIDE_PATH
+	main.demand_override_path = DEMAND_OVERRIDE_PATH
 	tree.root.add_child(main)
 
 
 func after_each() -> void:
 	main.queue_free()
 	OperationsRepository.clear_overrides(OVERRIDE_PATH)
+	DemandRepository.clear_overrides(DEMAND_OVERRIDE_PATH)
 	tree.root.size = _previous_root_size
 
 
@@ -238,6 +242,7 @@ func test_config_dialog_applies_and_persists_overrides() -> void:
 	# Una nueva instancia carga los ajustes guardados.
 	var second: Node = load("res://scenes/main.tscn").instantiate()
 	second.operations_override_path = OVERRIDE_PATH
+	second.demand_override_path = DEMAND_OVERRIDE_PATH
 	tree.root.add_child(second)
 	await _frames(1)
 	assert_eq(second.simulation.config.headway_s, 600)

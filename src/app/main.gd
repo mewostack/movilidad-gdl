@@ -1,6 +1,7 @@
 extends Node
 ## Controlador principal: carga los datos, construye la vista del mapa, la
-## interfaz y la simulación, y coordina la selección de estaciones y trenes.
+## interfaz, la simulación ferroviaria y la de pasajeros, y coordina la
+## selección de estaciones y trenes.
 ##
 ## Es la única pieza que conoce a la vez el mapa, la UI y la simulación;
 ## todos se comunican a través de él mediante señales.
@@ -19,10 +20,15 @@ var network: TransportNetwork
 var map_data: MapData
 var simulation: RailSimulation
 var simulated_line: TransitLine
+## Pasajeros de la línea simulada (null si la demanda no pudo cargarse: el
+## juego sigue funcionando sin pasajeros).
+var passengers: PassengerSimulation
+var demand_adapter: RailDemandAdapter
 var selected_station_id := ""
 var selected_train_id := ""
 ## Ruta de los ajustes del jugador (modificable antes de _ready, p. ej. en pruebas).
 var operations_override_path := AppConfig.OPERATIONS_OVERRIDE_PATH
+var demand_override_path := AppConfig.DEMAND_OVERRIDE_PATH
 ## Errores de carga (vacío si todo fue correcto). Útil para pruebas.
 var load_errors := PackedStringArray()
 var load_warnings := PackedStringArray()
@@ -140,8 +146,52 @@ func _setup_simulation() -> void:
 		load_errors.append_array(rail_errors)
 		return
 	simulation = RailSimulation.new(rail_result.rail, ops.config)
+	_setup_passengers()
 	map_view.setup_trains(simulation.rail, ops.config.car_length_m)
 	runner.setup(simulation)
+
+
+## Escenario de demanda, tipos de vehículo y simulación de pasajeros
+## acoplada a la ferroviaria. Un error aquí no impide operar los trenes.
+func _setup_passengers() -> void:
+	var catalog_result := VehicleTypeCatalog.load_file(AppConfig.VEHICLE_TYPES_PATH)
+	var demand := DemandRepository.load_scenario(AppConfig.DEMAND_PATH, demand_override_path)
+	var errors := PackedStringArray()
+	errors.append_array(catalog_result.errors)
+	errors.append_array(demand.errors)
+	load_warnings.append_array(demand.warnings)
+	if demand.scenario:
+		errors.append_array(demand.scenario.network_errors(network))
+	var vehicle: VehicleType = null
+	if catalog_result.catalog:
+		vehicle = catalog_result.catalog.get_type(simulation.config.vehicle_type_id)
+		if vehicle == null:
+			errors.append("Operación: tipo de vehículo desconocido '%s'" % simulation.config.vehicle_type_id)
+	if not errors.is_empty():
+		for e in errors:
+			load_errors.append("Pasajeros: %s" % e)
+		return
+	var lines: Array[TransitLine] = [simulated_line]
+	passengers = PassengerSimulation.new(ServiceNetwork.from_lines(lines), demand.scenario, demand.config)
+	demand_adapter = RailDemandAdapter.new(passengers, simulation, vehicle)
+	hud.setup_passenger_legend(demand.scenario)
+
+
+## Cambia los parámetros de demanda y los guarda. Se aplican al reiniciar
+## el día (`restart` lo reinicia ahora).
+func apply_demand_values(values: Dictionary, restart: bool = false) -> PackedStringArray:
+	var errors := DemandConfig.validate_values(values)
+	if not errors.is_empty() or passengers == null:
+		return errors
+	var cfg := passengers.config.duplicate_config()
+	cfg.apply_values(values)
+	var save_error := DemandRepository.save_overrides(cfg, demand_override_path)
+	if not save_error.is_empty():
+		push_warning(save_error)
+	passengers.apply_config(cfg)
+	if restart:
+		runner.reset_day()
+	return errors
 
 
 ## Aplica nuevos parámetros (desde el diálogo), los guarda y reinicia el día.
@@ -164,11 +214,16 @@ func apply_operations_values(values: Dictionary) -> PackedStringArray:
 
 func restore_default_operations() -> void:
 	OperationsRepository.clear_overrides(operations_override_path)
+	DemandRepository.clear_overrides(demand_override_path)
+	if passengers:
+		var demand := DemandRepository.load_scenario(AppConfig.DEMAND_PATH)
+		if demand.config:
+			passengers.apply_config(demand.config)
 	var ops := OperationsRepository.load_config(AppConfig.OPERATIONS_PATH)
 	if ops.config:
 		runner.apply_config(ops.config)
 		map_view.setup_trains(simulation.rail, ops.config.car_length_m)
-		hud.open_config_dialog(simulation.rail, simulation.config)
+		hud.open_config_dialog(simulation.rail, simulation.config, passengers.config if passengers else null)
 
 
 ## Retiene un tren en viaje (incidencia) durante INCIDENT_HOLD_S.
@@ -194,6 +249,9 @@ func _refresh_panels() -> void:
 	if simulation == null:
 		return
 	hud.show_simulation(simulation, simulated_line.name)
+	hud.show_passengers(passengers)
+	if passengers:
+		map_view.update_passengers(PassengerInfo.station_markers(passengers), PassengerInfo.vehicle_markers(passengers))
 	_refresh_train_panel()
 
 
@@ -202,7 +260,12 @@ func _refresh_train_panel() -> void:
 		return
 	var unit := simulation.fleet.get_unit(selected_train_id)
 	if unit:
-		hud.show_train(TrainInfoView.describe(simulation, unit, simulated_line))
+		var info := TrainInfoView.describe(simulation, unit, simulated_line)
+		if passengers:
+			var v := RailDemandAdapter.vehicle_of(simulation, unit.id)
+			if v >= 0 and v < passengers.vehicle_count:
+				info["passengers"] = PassengerInfo.train(passengers, v)
+		hud.show_train(info)
 
 
 # --- Conexiones ----------------------------------------------------------------
@@ -231,8 +294,10 @@ func _connect_signals() -> void:
 	hud.pause_requested.connect(runner.pause)
 	hud.restart_requested.connect(runner.reset_day)
 	hud.speed_requested.connect(runner.set_speed)
-	hud.configure_requested.connect(func() -> void: hud.open_config_dialog(simulation.rail, simulation.config))
+	hud.configure_requested.connect(func() -> void: hud.open_config_dialog(simulation.rail, simulation.config, passengers.config if passengers else null))
+	hud.config_demand_apply_requested.connect(func(v: Dictionary) -> void: apply_demand_values(v))
 	hud.config_apply_requested.connect(apply_operations_values)
+	hud.statistics_requested.connect(func() -> void: hud.open_statistics(passengers))
 	hud.config_restore_requested.connect(restore_default_operations)
 	hud.hold_train_requested.connect(hold_train)
 

@@ -6,9 +6,9 @@ anterior. **No se adelantan funcionalidades de versiones posteriores.**
 | Versión | Alcance | Estado |
 |---|---|---|
 | 0.1 | Mapa simplificado de la ZMG y estaciones de la Línea 1 | ✅ Entregada |
-| 0.2 | Trenes, horarios y frecuencias (operación de la Línea 1) | ✅ Entregada (0.2.1: doble vía, límites y señalización), pendiente de aprobación |
-| 0.3 | Simulación de pasajeros y demanda | ⏸ No iniciada (requiere aprobación) |
-| 0.4 | Macrobús y transbordos | Pendiente |
+| 0.2 | Trenes, horarios y frecuencias (operación de la Línea 1) | ✅ Entregada (0.2.1: doble vía, límites y señalización) |
+| 0.3 | Simulación de pasajeros y demanda | ✅ Entregada, pendiente de aprobación |
+| 0.4 | Macrobús y transbordos | ⏸ No iniciada (requiere aprobación) |
 | 0.5 | Finanzas: ingresos, gastos y mantenimiento | Pendiente |
 | 0.6 | Líneas 2 y 3 | Pendiente |
 | 1.0 | Red metropolitana completa y posibilidad de expansión | Pendiente |
@@ -45,9 +45,39 @@ anterior. **No se adelantan funcionalidades de versiones posteriores.**
 Quedan fuera (no forman parte de 0.2): geometría de los escapes, vía única
 temporal y pendientes.
 
-## 0.3 — Pasajeros y demanda (no iniciada)
+## 0.3 — Pasajeros y demanda (entregada)
+
+Detalle del modelo en [DEMAND.md](DEMAND.md).
+
+- Modelo híbrido micro-macro: **cohortes de pasajeros** (grupos con el mismo
+  origen, destino, ruta y estado) y **simulación por eventos discretos** con
+  cola de prioridad, acoplada al reloj de 0.2. Sin un objeto por pasajero.
+- Conservación verificada: generados = en camino + esperando + a bordo +
+  completados + no atendidos, en todo momento.
+- Matriz origen-destino por franja horaria (modelo gravitacional con perfiles
+  de estación, más relaciones explícitas), 8 franjas y perfiles por día de la
+  semana. Datos en `data/demand/` (provisionales, modificables sin tocar el
+  motor).
+- Generación determinista por estación (semilla, Poisson) e intensidad
+  ajustable.
+- Rutas precalculadas por patrones de servicio (preparadas para transbordos,
+  que no se implementan todavía).
+- Espera, descenso, abordaje con capacidad nominal y máxima por tipo de
+  vehículo, políticas *por orden de llegada* y *proporcional*, división de
+  grupos y abandono tras la espera máxima.
+- Indicadores por tren, estación, hora y día; halos de espera y ocupación de
+  los trenes en el mapa; fichas con pasajeros; panel de estadísticas;
+  sección de demanda en *Configurar servicio*.
+- Pruebas de conservación, capacidad, equivalencia 1x–30x, reproducibilidad
+  y carga (10 000, 50 000 y 100 000 pasajeros).
+
+Quedan fuera (no forman parte de 0.3): transbordos y rutas multimodales,
+otras líneas y modos, elección de ruta según tiempos, tarifas e ingresos.
+
+## 0.4 — Macrobús y transbordos (no iniciada)
 
 Pendiente de definición y aprobación. Puntos de enganche ya disponibles en
-0.2: eventos de llegada y salida por estación (`RailSimulation.events`),
-reloj de juego con fecha, posición/estado de cada unidad y número de
-vagones de cada tren (base para la capacidad).
+0.3: patrones de servicio y paradas independientes del modo
+(`ServiceNetwork`), rutas con varios tramos (`RouteTable`), interfaz
+`RailSimulationListener` y adaptador por medio de transporte, y catálogo de
+tipos de vehículo con capacidad.

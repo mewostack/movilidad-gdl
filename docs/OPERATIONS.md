@@ -1,4 +1,4 @@
-# Operación ferroviaria — modelo y parámetros (v0.2)
+# Operación ferroviaria — modelo y parámetros (v0.3)
 
 Este documento describe cómo funciona la operación de la Línea 1 en el juego
 y qué parámetros la gobiernan. Todos se pueden cambiar desde *Configurar
@@ -11,7 +11,7 @@ geometría.
 
 ## Parámetros
 
-Archivo: `data/operations/linea_1_operacion.json` (`schema_version` 3).
+Archivo: `data/operations/linea_1_operacion.json` (`schema_version` 4).
 
 | Parámetro | Clave | Valor por defecto | Rango admitido | Descripción |
 |---|---|---|---|---|
@@ -31,6 +31,7 @@ Archivo: `data/operations/linea_1_operacion.json` (`schema_version` 3).
 | Aceleración lateral en curva | `lateral_acceleration_mps2` | 0.8 m/s² | 0.3–1.5 | Fija el límite de cada curva: v = √(a·R). |
 | Longitud máxima de cantón | `max_block_length_m` | 500 m | 100–5000 | Las interestaciones más largas se dividen con señales intermedias. |
 | Límites por tramo | `section_speed_limits` | ninguno | 5–120 km/h | Lista `{from, to, max_speed_kmh}` entre dos estaciones; se aplica en ambas vías. Sólo JSON. |
+| Tipo de vehículo | `vehicle_type` | `vagon_tren_ligero` | id de `data/fleet/vehicle_types.json` | Tipo de unidad de la flota; fija la capacidad de pasajeros por vagón (ver [DEMAND.md](DEMAND.md)). Sólo JSON. |
 
 Además, `clock.start_date` (fecha inicial, 2027-01-04) y
 `clock.day_start_time` (04:55:00, cinco minutos antes del servicio) fijan el
